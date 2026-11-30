@@ -22,12 +22,14 @@ object Config {
      * Si la URL está mal o no hay internet, la app NO se rompe: usa el JSON
      * que viene dentro del APK y lo dice con un mensaje claro.
      */
-    const val URL_DATOS = "https://TU-USUARIO.github.io/glp-cr/estaciones.json"
+    const val URL_DATOS = "https://jerrybadilla25.github.io/glp-cr/estaciones.json"
 
     /**
-     * ¿Ya se editó [URL_DATOS] con una URL real?
-     * Sirve para no mostrar un error feo de red cuando la app todavía
-     * está sin configurar.
+     * ¿[URL_DATOS] apunta a una URL real?
+     *
+     * En este proyecto ya sí. El chequeo queda como red de seguridad para quien
+     * haga un fork y olvide cambiar la constante: en ese caso la app avisa que
+     * falta configurar, en vez de tirar un error de red confuso.
      */
     fun urlConfigurada(): Boolean =
         URL_DATOS.startsWith("https://") && !URL_DATOS.contains("TU-USUARIO")

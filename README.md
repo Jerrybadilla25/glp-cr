@@ -185,41 +185,41 @@ Y compilá:
 
 Todo el hosting es gratis y sin tarjeta.
 
-### 1. Subir el repositorio
+### 1. Subir el repositorio  ✅ ya hecho
 
 ```bash
 git init
 git add .
 git commit -m "GLP CR: app de gasolineras"
 git branch -M main
-git remote add origin https://github.com/TU-USUARIO/glp-cr.git
+git remote add origin https://github.com/Jerrybadilla25/glp-cr.git
 git push -u origin main
 ```
 
-### 2. Activar GitHub Pages (para los datos)
+### 2. Activar GitHub Pages (para los datos)  ✅ ya hecho
 
 *Settings → Pages → Source:* **Deploy from a branch**, rama `main`, carpeta **`/docs`**.
 
 En unos minutos `docs/index.html` y `docs/estaciones.json` quedan en:
 
 ```
-https://TU-USUARIO.github.io/glp-cr/
-https://TU-USUARIO.github.io/glp-cr/estaciones.json
+https://jerrybadilla25.github.io/glp-cr/
+https://jerrybadilla25.github.io/glp-cr/estaciones.json
 ```
 
-### 3. Apuntar la app a esa URL
+### 3. Apuntar la app a esa URL  ✅ ya hecho
 
-Editá una línea en
+Este proyecto ya la tiene configurada en
 `app/src/main/java/cr/glp/estaciones/data/Config.kt`:
 
 ```kotlin
-const val URL_DATOS = "https://TU-USUARIO.github.io/glp-cr/estaciones.json"
+const val URL_DATOS = "https://jerrybadilla25.github.io/glp-cr/estaciones.json"
 ```
 
-Y recompilá. Sin esto, el botón **Actualizar datos** avisa que falta configurar
+Si hacés un fork, cambiá esa línea y recompilá. Sin eso, el botón **Actualizar datos** avisa que falta configurar
 la URL (la app sigue funcionando con el respaldo interno).
 
-### 4. Publicar el APK en Releases
+### 4. Publicar el APK en Releases  ✅ ya hecho
 
 ```bash
 ./gradlew assembleRelease
@@ -228,13 +228,12 @@ la URL (la app sigue funcionando con el respaldo interno).
 *Releases → Draft a new release →* etiqueta `v1.0.0`, arrastrá
 `app-release.apk`, publicá.
 
-El enlace `https://github.com/TU-USUARIO/glp-cr/releases/latest` siempre lleva
-a la última versión. La página `docs/index.html` ya apunta ahí: **acordate de
-reemplazar `TU-USUARIO` también en ese HTML.**
+El enlace `https://github.com/Jerrybadilla25/glp-cr/releases/latest` siempre lleva
+a la última versión, y la página `docs/index.html` ya apunta ahí.
 
 ### 5. Cómo lo instala un chofer
 
-1. Abre `https://TU-USUARIO.github.io/glp-cr/` en el teléfono.
+1. Abre `https://jerrybadilla25.github.io/glp-cr/` en el teléfono.
 2. Toca **Descargar la app (APK)**.
 3. Chrome avisa que el archivo puede ser dañino: toca **Descargar de todos modos**.
 4. Abre el archivo y acepta instalar apps de origen desconocido.

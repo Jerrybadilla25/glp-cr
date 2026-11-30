@@ -234,7 +234,7 @@ la URL (la app sigue funcionando con el respaldo interno).
 ./gradlew assembleRelease
 ```
 
-*Releases → Draft a new release →* etiqueta `v1.0.0`, arrastrá
+*Releases → Draft a new release →* etiqueta `v1.0.1`, arrastrá
 `app-release.apk`, publicá.
 
 El enlace `https://github.com/Jerrybadilla25/glp-cr/releases/latest` siempre lleva

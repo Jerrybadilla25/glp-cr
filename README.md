@@ -11,6 +11,15 @@ solo gasolina, con un filtro para ver unas u otras.
 > GLP según el registro de Aresep, **no** que hoy tenga producto disponible.
 > Confirmá por teléfono antes de ir.
 
+## Publicado
+
+| | |
+|---|---|
+| Página de descarga | https://jerrybadilla25.github.io/glp-cr/ |
+| Descargar el APK | https://github.com/Jerrybadilla25/glp-cr/releases/latest |
+| Datos (JSON) | https://jerrybadilla25.github.io/glp-cr/estaciones.json |
+| Código | https://github.com/Jerrybadilla25/glp-cr |
+
 ---
 
 ## Estado del proyecto
@@ -346,11 +355,12 @@ estos huecos, y conviene leerlos antes de confiar la app a un chofer:
   pedazos.
 - **La instalación real** del APK y el aviso de "origen desconocido", que cambia
   en cada fabricante (Xiaomi, Samsung, etc.).
-- **La descarga real de datos nuevos.** Se probó el camino de error (cuando la
-  URL todavía no está configurada, la app lo dice claramente), y el parseo del
-  JSON está cubierto por pruebas. Lo que **no** se probó es una descarga real
-  desde GitHub Pages, porque eso requiere que el repositorio ya exista. Es lo
-  primero que conviene probar después de publicar.
+- **El botón "Actualizar datos" dentro de la app.** El JSON ya está publicado y
+  verificado: `https://jerrybadilla25.github.io/glp-cr/estaciones.json` responde
+  200 y sirve 420 estaciones / 135 con GLP con el formato correcto, y ese mismo
+  contenido es el que las pruebas parsean. Lo que **no** se ejecutó es el toque
+  del botón en un dispositivo, que agrega la descarga por HTTPS y el guardado en
+  el teléfono. Es lo primero que conviene probar.
 - **Publicación en Play Store**, que además exige subir el `targetSdk` cada año.
 - **La política de uso de las teselas de OpenStreetMap** si la app crece mucho.
   Para uso masivo conviene pasar a un proveedor con capa gratuita.

@@ -371,6 +371,24 @@ Waze y Google Maps, en cambio, ya se probaron de verdad contra el sistema.
 
 ---
 
+## Pendientes conocidos
+
+Cosas anotadas para una próxima versión. Ninguna es bloqueante; la app funciona
+completa sin ellas.
+
+- **El botón "Actualizar datos" es solo un ícono (⟳)**, arriba a la derecha del
+  panel inferior. Funciona, pero es difícil de encontrar: no tiene etiqueta
+  visible, solo `contentDescription` para lectores de pantalla. Debería ser un
+  botón con el texto "Actualizar" a la vista. Aprovechar para mostrar ahí mismo
+  la antigüedad de los datos, que hoy queda escondida en el subtítulo del panel.
+- **Confirmaciones de choferes (fase 2 del proyecto original).** Botón para
+  marcar "sí despacha / no despacha" y el tipo de conector. Sin backend, se
+  guardaría solo en el teléfono del chofer: le sirve a él para no volver a
+  preguntar en la misma estación.
+
+
+---
+
 ## Créditos y licencias
 
 - **Datos:** [ARESEP](https://aresep.go.cr) — registro público de estaciones de

@@ -34,7 +34,10 @@ android {
     signingConfigs {
         if (archivoClaves.exists()) {
             create("release") {
-                storeFile = file(claves.getProperty("storeFile"))
+                // Ojo: dentro del módulo `app`, file(...) resuelve relativo a app/.
+                // Se usa rootProject.file(...) para que la ruta de keystore.properties
+                // sea relativa a la raíz del proyecto, que es lo intuitivo.
+                storeFile = rootProject.file(claves.getProperty("storeFile"))
                 storePassword = claves.getProperty("storePassword")
                 keyAlias = claves.getProperty("keyAlias")
                 keyPassword = claves.getProperty("keyPassword")

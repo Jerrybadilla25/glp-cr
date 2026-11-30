@@ -31,10 +31,10 @@ import kotlin.math.abs
 private const val ETIQUETA = "GLP-MAPA"
 
 /** A partir de cuántos pines conviene agrupar para que el mapa siga legible. */
-private const val UMBRAL_AGRUPAR = 40
+private const val UMBRAL_AGRUPAR = 26
 
 /** Lado de la celda de agrupación, en dp. */
-private const val CELDA_DP = 90
+private const val CELDA_DP = 110
 
 /**
  * Mapa con las estaciones y el punto de origen.
@@ -246,8 +246,11 @@ private class OverlayEstaciones : Overlay() {
             ys[i] = punto.y
         }
 
-        val altoEtiqueta = (15 * densidad).toInt()
-        val altoSeleccion = (18 * densidad).toInt()
+        // Dos líneas de texto: la caja necesita más alto que antes.
+        val altoEtiqueta = (32 * densidad).toInt()
+        val altoSeleccion = (36 * densidad).toInt()
+        // Los grupos llevan una sola línea (el número), así que van más bajos.
+        val altoGrupo = (26 * densidad).toInt()
 
         if (cantidad <= UMBRAL_AGRUPAR) {
             // Pocas: una cajita por estación, con la seleccionada encima de las demás.
@@ -312,7 +315,8 @@ private class OverlayEstaciones : Overlay() {
                 canvas, cx, cy,
                 if (contieneSeleccion) AMBAR else GRUPO,
                 n.toString(),
-                altoSeleccion,
+                null,
+                altoGrupo,
             )
             val margen = (8 * densidad).toInt()
             zonas.add(Zona(cx, cy, mw + margen, mh + margen, null, lat, lng))
@@ -349,9 +353,13 @@ private class OverlayEstaciones : Overlay() {
             e.estacion.glp -> VERDE
             else -> GRIS
         }
-        val texto = if (e.estacion.glp) "GLP" else "GAS"
+        // Primera línea pensada para no dejar dudas al leer de reojo:
+        //   "GLP y" + "Gasolina"  → vende las dos cosas
+        //   "Solo"  + "Gasolina"  → no vende GLP
+        val linea1 = if (e.estacion.glp) "GLP y" else "Solo"
+        val linea2 = "Gasolina"
 
-        val (medioAncho, medioAlto) = dibujarEtiqueta(canvas, x, y, color, texto, altoPx)
+        val (medioAncho, medioAlto) = dibujarEtiqueta(canvas, x, y, color, linea1, linea2, altoPx)
 
         // Margen extra: los recuadros son chicos y el chofer toca de reojo.
         val margen = (8 * densidad).toInt()
@@ -366,8 +374,12 @@ private class OverlayEstaciones : Overlay() {
     }
 
     /**
-     * Dibuja un recuadro redondeado con el texto adentro, sobre un aro blanco
-     * para que se lea encima de cualquier mapa.
+     * Dibuja un recuadro redondeado con una o dos líneas de texto adentro, sobre
+     * un aro blanco para que se lea encima de cualquier mapa.
+     *
+     * Las estaciones usan dos líneas ("GLP / Gasolina" y "Solo / Gasolina")
+     * porque una etiqueta corta como "GAS" se puede confundir con la sigla GLP.
+     * Los grupos usan una sola línea: el número.
      *
      * @return la mitad del ancho y del alto en píxeles, para el hit-test.
      */
@@ -376,12 +388,27 @@ private class OverlayEstaciones : Overlay() {
         x: Int,
         y: Int,
         color: Int,
-        texto: String,
+        linea1: String,
+        linea2: String?,
         altoPx: Int,
     ): Pair<Int, Int> {
-        pincelTexto.textSize = altoPx * 0.66f
-        val anchoTexto = pincelTexto.measureText(texto)
-        val relleno = altoPx * 0.52f
+        // Con dos líneas, la principal va más chica para que ambas entren.
+        val tamano1 = altoPx * if (linea2 != null) 0.44f else 0.62f
+        val tamano2 = altoPx * 0.33f
+        val separacion = altoPx * 0.03f
+
+        pincelTexto.letterSpacing = 0.03f
+
+        // El ancho lo manda la línea más larga.
+        pincelTexto.textSize = tamano1
+        var anchoTexto = pincelTexto.measureText(linea1)
+        if (linea2 != null) {
+            pincelTexto.textSize = tamano2
+            val ancho2 = pincelTexto.measureText(linea2)
+            if (ancho2 > anchoTexto) anchoTexto = ancho2
+        }
+
+        val relleno = altoPx * 0.36f
         val medioAncho = (anchoTexto / 2f) + relleno
         val medioAlto = altoPx / 2f
 
@@ -389,10 +416,10 @@ private class OverlayEstaciones : Overlay() {
         val arr = y - medioAlto
         val der = x + medioAncho
         val aba = y + medioAlto
-        val radio = altoPx * 0.34f
+        val radio = altoPx * 0.22f
 
         // Aro blanco: un recuadro blanco apenas más grande, debajo del de color.
-        val grosor = (altoPx * 0.15f).coerceAtLeast(2f)
+        val grosor = (altoPx * 0.10f).coerceAtLeast(2f)
         pincelColor.color = Color.WHITE
         canvas.drawRoundRect(
             izq - grosor, arr - grosor, der + grosor, aba + grosor,
@@ -402,9 +429,24 @@ private class OverlayEstaciones : Overlay() {
         pincelColor.color = color
         canvas.drawRoundRect(izq, arr, der, aba, radio, radio, pincelColor)
 
-        // Centrado óptico del texto: usar ascent/descent en vez de la línea base.
-        val desplazamiento = (pincelTexto.descent() + pincelTexto.ascent()) / 2f
-        canvas.drawText(texto, x.toFloat(), y - desplazamiento, pincelTexto)
+        if (linea2 == null) {
+            // Una sola línea: centrado óptico con ascent/descent.
+            pincelTexto.textSize = tamano1
+            val desplazamiento = (pincelTexto.descent() + pincelTexto.ascent()) / 2f
+            canvas.drawText(linea1, x.toFloat(), y - desplazamiento, pincelTexto)
+        } else {
+            // Dos líneas: se centra el bloque completo y se apoya cada línea
+            // con su propio ascent.
+            val altoBloque = tamano1 + separacion + tamano2
+            val arriba = y - altoBloque / 2f
+
+            pincelTexto.textSize = tamano1
+            canvas.drawText(linea1, x.toFloat(), arriba - pincelTexto.ascent(), pincelTexto)
+
+            pincelTexto.textSize = tamano2
+            val arriba2 = arriba + tamano1 + separacion
+            canvas.drawText(linea2, x.toFloat(), arriba2 - pincelTexto.ascent(), pincelTexto)
+        }
 
         return medioAncho.toInt() to medioAlto.toInt()
     }
@@ -466,9 +508,20 @@ private class OverlayEstaciones : Overlay() {
 
     private companion object {
         const val VERDE = 0xFF0B6E4F.toInt()
-        const val GRIS = 0xFF475569.toInt()
-        /** Grupos: más oscuro que GRIS, para no confundirse con una estación suelta. */
-        const val GRUPO = 0xFF1E293B.toInt()
+
+        /**
+         * "Solo gasolina". Antes era un gris azulado (#475569) y se perdía
+         * contra las calles del mapa. Ahora es casi negro: contrasta con
+         * cualquier tesela y no se confunde con el verde de GLP.
+         */
+        const val GRIS = 0xFF1F2937.toInt()
+
+        /**
+         * Grupos. Púrpura: único color de la paleta que no choca con el verde
+         * (GLP), el carbón (gasolina), el ámbar (selección) ni el azul (origen).
+         */
+        const val GRUPO = 0xFF6D28D9.toInt()
+
         const val AMBAR = 0xFFF59E0B.toInt()
         const val AZUL = 0xFF1D4ED8.toInt()
     }

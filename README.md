@@ -32,7 +32,7 @@ con una posición de GPS inyectada:
 | Compila debug **y** release | ✅ Los dos |
 | 36 pruebas unitarias en JVM | ✅ 36/36 |
 | La app arranca y no se cae | ✅ Sin excepciones en logcat |
-| El mapa dibuja las estaciones y se redibuja al arrastrar | ✅ 48 etiquetas + 7 grupos de 62 |
+| El mapa dibuja las estaciones y se redibuja al arrastrar | ✅ 39 etiquetas + 10 grupos de 62 |
 | La lista sale ordenada por distancia | ✅ La más cercana a 260 m |
 | Radios 5 / 10 / 25 km (solo GLP) | ✅ 19 / 34 / **62** |
 | Filtro "Todas" en 10 / 25 km | ✅ 100 / 166 |
@@ -310,11 +310,30 @@ verifica que esas dos parejas sigan ahí.
 está *stubeado* en las pruebas unitarias de JVM: devolvería datos falsos y las
 pruebas pasarían sin probar nada.
 
-**Marcadores con etiqueta, no puntos de color.** Cada estación se dibuja como un
-recuadro chico con texto: **GLP** en verde si vende gas, **GAS** en gris si es
-solo gasolina. Un punto de color obliga a recordar qué significa cada color; la
-etiqueta se lee de reojo manejando. La estación seleccionada va en ámbar y los
-grupos muestran solo el número, para distinguirlos de una estación suelta.
+**Marcadores con etiqueta de dos líneas, no puntos de color.** Cada estación se
+dibuja como un recuadro con dos líneas de texto:
+
+```
+┌─────────────┐        ┌─────────────┐
+│    GLP y    │        │    Solo     │
+│  Gasolina   │        │  Gasolina   │
+└─────────────┘        └─────────────┘
+     verde                 casi negro
+  vende las dos          no vende GLP
+```
+
+Dos decisiones detrás de esto:
+
+- **Texto en vez de solo color.** Un punto de color obliga a recordar qué
+  significa cada uno; la etiqueta se lee de reojo manejando.
+- **Dos líneas en vez de "GLP" / "GAS".** "GAS" se puede leer como abreviatura
+  de GLP o de gasolina, justo la confusión que hay que evitar. Con "Gasolina"
+  escrita completa y la diferencia entre "GLP y" y "Solo", no queda ambiguo.
+
+La estación seleccionada va en ámbar y los grupos muestran solo el número, en
+púrpura, para distinguirlos de una estación suelta. El púrpura es el único color
+de la paleta que no choca con el verde (GLP), el casi negro (gasolina), el ámbar
+(selección) ni el azul (ubicación del chofer).
 
 **El mapa se centra en el área visible, no en la pantalla.** La hoja inferior
 tapa el 42% de abajo, y al abrir el detalle todavía más. Sin corregir eso, al

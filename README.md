@@ -32,7 +32,7 @@ con una posición de GPS inyectada:
 | Compila debug **y** release | ✅ Los dos |
 | 36 pruebas unitarias en JVM | ✅ 36/36 |
 | La app arranca y no se cae | ✅ Sin excepciones en logcat |
-| El mapa dibuja las estaciones y se redibuja al arrastrar | ✅ 48 pines + 7 grupos de 62 |
+| El mapa dibuja las estaciones y se redibuja al arrastrar | ✅ 48 etiquetas + 7 grupos de 62 |
 | La lista sale ordenada por distancia | ✅ La más cercana a 260 m |
 | Radios 5 / 10 / 25 km (solo GLP) | ✅ 19 / 34 / **62** |
 | Filtro "Todas" en 10 / 25 km | ✅ 100 / 166 |
@@ -310,9 +310,20 @@ verifica que esas dos parejas sigan ahí.
 está *stubeado* en las pruebas unitarias de JVM: devolvería datos falsos y las
 pruebas pasarían sin probar nada.
 
+**Marcadores con etiqueta, no puntos de color.** Cada estación se dibuja como un
+recuadro chico con texto: **GLP** en verde si vende gas, **GAS** en gris si es
+solo gasolina. Un punto de color obliga a recordar qué significa cada color; la
+etiqueta se lee de reojo manejando. La estación seleccionada va en ámbar y los
+grupos muestran solo el número, para distinguirlos de una estación suelta.
+
+**El mapa se centra en el área visible, no en la pantalla.** La hoja inferior
+tapa el 42% de abajo, y al abrir el detalle todavía más. Sin corregir eso, al
+tocar una estación el marcador quedaba escondido detrás de la hoja. Se corrige
+con `MapView.setMapCenterOffset` usando la altura real de la hoja.
+
 **Agrupación de marcadores.** Con 25 km de radio desde San José entran 166
-estaciones. Sin agrupar, el mapa es una mancha de pines encimados. La lógica de
-agrupación es una función pura y tiene 10 pruebas.
+estaciones. Sin agrupar, el mapa es una mancha de etiquetas encimadas. La lógica
+de agrupación es una función pura y tiene 10 pruebas.
 
 **R8 desactivado.** osmdroid y kotlinx-serialization dependen de reflexión y el
 APK no es grande. Se prefiere que no se rompa en el teléfono.

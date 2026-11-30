@@ -26,6 +26,7 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
 import java.io.File
+import kotlin.math.abs
 
 private const val ETIQUETA = "GLP-MAPA"
 
@@ -60,6 +61,12 @@ fun MapaEstaciones(
     origen: Origen?,
     seleccionadaId: String?,
     peticion: PeticionCentrado?,
+    /**
+     * Altura de la hoja inferior. El mapa se centra en el área VISIBLE, no en
+     * el centro geométrico de la pantalla; si no, al tocar una estación el
+     * marcador queda escondido detrás de la hoja.
+     */
+    alturaCubierta: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
     onSeleccionar: (String) -> Unit,
     onTocarMapa: (Double, Double) -> Unit,
     modifier: Modifier = Modifier,
@@ -133,6 +140,14 @@ fun MapaEstaciones(
             capa.seleccionadaId = seleccionadaId
             // Red de seguridad: si algo vaciara la lista de overlays, la reponemos.
             if (!mv.overlays.contains(capa)) mv.overlays.add(capa)
+
+            // Desplaza el centro del mapa hacia arriba para que el punto
+            // centrado caiga en la mitad del área visible.
+            if (alturaCubierta != androidx.compose.ui.unit.Dp.Unspecified) {
+                val tapadoPx = (alturaCubierta.value * mv.resources.displayMetrics.density).toInt()
+                mv.setMapCenterOffset(0, -(tapadoPx / 2))
+            }
+
             mv.invalidate()
         },
         onRelease = { mv ->
@@ -166,11 +181,18 @@ private class OverlayEstaciones : Overlay() {
     var alTocarMapa: (Double, Double) -> Unit = { _, _ -> }
     var alZoomGrupo: (GeoPoint) -> Unit = {}
 
-    /** Zona tocable de lo último dibujado, para resolver el toque. */
+    /**
+     * Zona tocable de lo último dibujado.
+     *
+     * Es rectangular porque los marcadores ahora son cajitas con etiqueta
+     * ("GLP" / "GAS"), no círculos: con un hit-test circular, las esquinas del
+     * recuadro no responderían al toque.
+     */
     private class Zona(
         val x: Int,
         val y: Int,
-        val radio: Int,
+        val medioAncho: Int,
+        val medioAlto: Int,
         val id: String?,
         val lat: Double,
         val lng: Double,
@@ -205,7 +227,7 @@ private class OverlayEstaciones : Overlay() {
         // 1. Origen (azul).
         origen?.let { o ->
             proyeccion.toPixels(GeoPoint(o.lat, o.lng), punto)
-            dibujarPin(canvas, punto.x, punto.y, AZUL, (13 * densidad).toInt(), null)
+            dibujarPin(canvas, punto.x, punto.y, AZUL, (12 * densidad).toInt())
         }
 
         if (estaciones.isEmpty()) {
@@ -224,10 +246,12 @@ private class OverlayEstaciones : Overlay() {
             ys[i] = punto.y
         }
 
-        val radioPin = (13 * densidad).toInt()
+        val altoEtiqueta = (15 * densidad).toInt()
+        val altoSeleccion = (18 * densidad).toInt()
 
         if (cantidad <= UMBRAL_AGRUPAR) {
-            // Pocas: un pin por estación, con la seleccionada encima de las demás.
+            // Pocas: una cajita por estación, con la seleccionada encima de las demás.
+            var ambar = 0
             var indiceSeleccionada = -1
             for (i in 0 until cantidad) {
                 val e = estaciones[i]
@@ -235,17 +259,15 @@ private class OverlayEstaciones : Overlay() {
                     indiceSeleccionada = i
                     continue
                 }
-                dibujarEstacion(
-                    canvas, e, xs[i], ys[i], radioPin,
-                    if (e.estacion.glp) VERDE else GRIS,
-                )
+                if (dibujarEstacion(canvas, e, xs[i], ys[i], altoEtiqueta, densidad)) ambar++
             }
             if (indiceSeleccionada >= 0) {
-                dibujarEstacion(
-                    canvas, estaciones[indiceSeleccionada],
-                    xs[indiceSeleccionada], ys[indiceSeleccionada],
-                    (17 * densidad).toInt(), AMBAR,
-                )
+                if (dibujarEstacion(
+                        canvas, estaciones[indiceSeleccionada],
+                        xs[indiceSeleccionada], ys[indiceSeleccionada],
+                        altoSeleccion, densidad,
+                    )
+                ) ambar++
             }
             return
         }
@@ -256,15 +278,12 @@ private class OverlayEstaciones : Overlay() {
 
         var individuales = 0
         var agrupados = 0
+        var ambar = 0
 
         for (grupo in grupos) {
             if (grupo.size == 1) {
                 val i = grupo[0]
-                val e = estaciones[i]
-                dibujarEstacion(
-                    canvas, e, xs[i], ys[i], radioPin,
-                    if (e.estacion.glp) VERDE else GRIS,
-                )
+                if (dibujarEstacion(canvas, estaciones[i], xs[i], ys[i], altoEtiqueta, densidad)) ambar++
                 individuales++
                 continue
             }
@@ -287,9 +306,16 @@ private class OverlayEstaciones : Overlay() {
             val cx = sumaX / n
             val cy = sumaY / n
 
-            val radioGrupo = (23 * densidad).toInt()
-            dibujarPin(canvas, cx, cy, if (contieneSeleccion) AMBAR else VERDE, radioGrupo, n.toString())
-            zonas.add(Zona(cx, cy, radioGrupo + (6 * densidad).toInt(), null, lat, lng))
+            // El grupo lleva solo el número: así se distingue de una estación
+            // suelta, que siempre muestra GLP o GAS.
+            val (mw, mh) = dibujarEtiqueta(
+                canvas, cx, cy,
+                if (contieneSeleccion) AMBAR else GRUPO,
+                n.toString(),
+                altoSeleccion,
+            )
+            val margen = (8 * densidad).toInt()
+            zonas.add(Zona(cx, cy, mw + margen, mh + margen, null, lat, lng))
             agrupados++
         }
 
@@ -300,28 +326,94 @@ private class OverlayEstaciones : Overlay() {
             verificadoMilisegundos = ahora
             Log.d(
                 ETIQUETA,
-                "dibujados $individuales pines y $agrupados grupos (de $cantidad estaciones)",
+                "dibujadas $individuales etiquetas y $agrupados grupos (de $cantidad)",
             )
         }
     }
 
+    /**
+     * Dibuja la cajita de una estación: verde con "GLP" si vende GLP, gris con
+     * "GAS" si es solo gasolina. La seleccionada va en ámbar y un poco más grande.
+     */
     private fun dibujarEstacion(
         canvas: Canvas,
         e: EstacionCercana,
         x: Int,
         y: Int,
-        radioPx: Int,
-        color: Int,
-    ) {
-        dibujarPin(canvas, x, y, color, radioPx, null)
-        zonas.add(Zona(x, y, radioPx + 12, e.estacion.id, e.estacion.lat, e.estacion.lng))
+        altoPx: Int,
+        densidad: Float,
+    ): Boolean {
+        val esSeleccionada = e.estacion.id == seleccionadaId
+        val color = when {
+            esSeleccionada -> AMBAR
+            e.estacion.glp -> VERDE
+            else -> GRIS
+        }
+        val texto = if (e.estacion.glp) "GLP" else "GAS"
+
+        val (medioAncho, medioAlto) = dibujarEtiqueta(canvas, x, y, color, texto, altoPx)
+
+        // Margen extra: los recuadros son chicos y el chofer toca de reojo.
+        val margen = (8 * densidad).toInt()
+        zonas.add(
+            Zona(
+                x, y,
+                medioAncho + margen, medioAlto + margen,
+                e.estacion.id, e.estacion.lat, e.estacion.lng,
+            ),
+        )
+        return esSeleccionada
     }
 
     /**
-     * Pin circular: aro blanco (para que se lea sobre cualquier mapa), relleno
-     * del color pedido y, si hay [texto], el número del grupo.
+     * Dibuja un recuadro redondeado con el texto adentro, sobre un aro blanco
+     * para que se lea encima de cualquier mapa.
+     *
+     * @return la mitad del ancho y del alto en píxeles, para el hit-test.
      */
-    private fun dibujarPin(canvas: Canvas, x: Int, y: Int, color: Int, radioPx: Int, texto: String?) {
+    private fun dibujarEtiqueta(
+        canvas: Canvas,
+        x: Int,
+        y: Int,
+        color: Int,
+        texto: String,
+        altoPx: Int,
+    ): Pair<Int, Int> {
+        pincelTexto.textSize = altoPx * 0.66f
+        val anchoTexto = pincelTexto.measureText(texto)
+        val relleno = altoPx * 0.52f
+        val medioAncho = (anchoTexto / 2f) + relleno
+        val medioAlto = altoPx / 2f
+
+        val izq = x - medioAncho
+        val arr = y - medioAlto
+        val der = x + medioAncho
+        val aba = y + medioAlto
+        val radio = altoPx * 0.34f
+
+        // Aro blanco: un recuadro blanco apenas más grande, debajo del de color.
+        val grosor = (altoPx * 0.15f).coerceAtLeast(2f)
+        pincelColor.color = Color.WHITE
+        canvas.drawRoundRect(
+            izq - grosor, arr - grosor, der + grosor, aba + grosor,
+            radio + grosor, radio + grosor, pincelColor,
+        )
+
+        pincelColor.color = color
+        canvas.drawRoundRect(izq, arr, der, aba, radio, radio, pincelColor)
+
+        // Centrado óptico del texto: usar ascent/descent en vez de la línea base.
+        val desplazamiento = (pincelTexto.descent() + pincelTexto.ascent()) / 2f
+        canvas.drawText(texto, x.toFloat(), y - desplazamiento, pincelTexto)
+
+        return medioAncho.toInt() to medioAlto.toInt()
+    }
+
+    /**
+     * Círculo simple. Se usa solo para el punto de origen, que no es una
+     * estación y por eso no lleva etiqueta.
+     */
+    private fun dibujarPin(canvas: Canvas, x: Int, y: Int, color: Int, radioPx: Int) {
         val cx = x.toFloat()
         val cy = y.toFloat()
         val r = radioPx.toFloat()
@@ -330,12 +422,6 @@ private class OverlayEstaciones : Overlay() {
 
         pincelColor.color = color
         canvas.drawCircle(cx, cy, r * 0.80f, pincelColor)
-
-        if (texto != null) {
-            pincelTexto.textSize = r * 0.95f
-            val desplazamiento = (pincelTexto.descent() + pincelTexto.ascent()) / 2f
-            canvas.drawText(texto, cx, cy - desplazamiento, pincelTexto)
-        }
     }
 
     /**
@@ -352,11 +438,13 @@ private class OverlayEstaciones : Overlay() {
         for (z in zonas) {
             val dx = (x - z.x).toLong()
             val dy = (y - z.y).toLong()
-            val d = dx * dx + dy * dy
-            val radio = z.radio.toLong()
-            if (d <= radio * radio && d < mejorDistancia) {
-                mejorDistancia = d
-                mejor = z
+            // Prueba rectangular: el marcador es un recuadro, no un círculo.
+            if (abs(dx) <= z.medioAncho && abs(dy) <= z.medioAlto) {
+                val d = dx * dx + dy * dy
+                if (d < mejorDistancia) {
+                    mejorDistancia = d
+                    mejor = z
+                }
             }
         }
 
@@ -379,6 +467,8 @@ private class OverlayEstaciones : Overlay() {
     private companion object {
         const val VERDE = 0xFF0B6E4F.toInt()
         const val GRIS = 0xFF475569.toInt()
+        /** Grupos: más oscuro que GRIS, para no confundirse con una estación suelta. */
+        const val GRUPO = 0xFF1E293B.toInt()
         const val AMBAR = 0xFFF59E0B.toInt()
         const val AZUL = 0xFF1D4ED8.toInt()
     }

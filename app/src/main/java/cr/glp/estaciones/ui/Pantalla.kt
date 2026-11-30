@@ -113,6 +113,7 @@ fun PantallaGlp(
             origen = estado.origen,
             seleccionadaId = estado.seleccionadaId,
             peticion = peticionCentrado,
+            alturaCubierta = altoApilado,
             onSeleccionar = acciones.alSeleccionar,
             onTocarMapa = acciones.alTocarMapa,
             modifier = Modifier.fillMaxSize(),

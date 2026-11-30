@@ -1,0 +1,40 @@
+# ── Android / Gradle ──
+.gradle/
+.gradle-home/
+build/
+app/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# APKs listos para repartir (se regeneran con ./gradlew assembleRelease)
+/dist/
+*.ap_
+*.dex
+
+# ── Firma: NUNCA subir esto a un repositorio ──
+keystore.properties
+*.jks
+*.keystore
+!debug.keystore
+
+# ── Android Studio ──
+.idea/
+*.iml
+.navigation/
+
+# ── Sistema ──
+.DS_Store
+Thumbs.db
+*.log
+
+# ── Node (solo lo usa scripts/) ──
+node_modules/
+package-lock.json
+
+# ── Temporal del script de datos ──
+docs/*.tmp
+app/src/main/assets/*.tmp

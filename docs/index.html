@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es-CR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GLP CR — Gasolineras con GLP en Costa Rica</title>
+<meta name="description" content="App Android para choferes: encuentra las gasolineras más cercanas que venden GLP en Costa Rica, ordenadas por distancia, con Waze y Google Maps.">
+<meta name="theme-color" content="#0B6E4F">
+<link rel="icon" href="icono-512.png">
+<style>
+  :root {
+    --verde: #0B6E4F;
+    --verde-claro: #16A97A;
+    --tinta: #0F172A;
+    --gris: #475569;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--tinta);
+    background: #F8FAFC;
+    line-height: 1.6;
+  }
+  header {
+    background: linear-gradient(160deg, var(--verde-claro), var(--verde));
+    color: #fff;
+    padding: 40px 20px 34px;
+    text-align: center;
+  }
+  header img { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  h1 { font-size: 1.75rem; margin: 16px 0 6px; }
+  header p { margin: 0 auto; max-width: 34rem; opacity: .95; }
+  main { max-width: 46rem; margin: 0 auto; padding: 24px 20px 60px; }
+  .boton {
+    display: block;
+    text-align: center;
+    background: var(--verde);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 1.1rem;
+    padding: 16px;
+    border-radius: 14px;
+    margin: 22px 0 10px;
+  }
+  .boton:active { transform: scale(.99); }
+  .nota { font-size: .88rem; color: var(--gris); text-align: center; }
+  section { margin-top: 34px; }
+  h2 { font-size: 1.2rem; margin-bottom: 10px; }
+  ul, ol { padding-left: 22px; }
+  li { margin-bottom: 8px; }
+  .aviso {
+    background: #FEF3C7;
+    border-left: 5px solid #F59E0B;
+    padding: 14px 16px;
+    border-radius: 10px;
+    font-size: .95rem;
+  }
+  code {
+    background: #E2E8F0;
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: .9em;
+  }
+  footer {
+    text-align: center;
+    font-size: .85rem;
+    color: var(--gris);
+    padding: 30px 20px 50px;
+    border-top: 1px solid #E2E8F0;
+  }
+  a { color: var(--verde); }
+</style>
+</head>
+<body>
+
+<header>
+  <img src="icono-512.png" alt="Icono de GLP CR">
+  <h1>GLP CR</h1>
+  <p>Las gasolineras más cercanas de Costa Rica, ordenadas por distancia. Con GLP y también solo gasolina.</p>
+</header>
+
+<main>
+
+  <!-- CAMBIAR: reemplazar TU-USUARIO por tu usuario real de GitHub -->
+  <a class="boton" href="https://github.com/TU-USUARIO/glp-cr/releases/latest">
+    Descargar la app (APK)
+  </a>
+  <p class="nota">Android 7.0 o superior · Gratis · Sin publicidad · Sin registro</p>
+
+  <section>
+    <h2>Cómo instalarla</h2>
+    <ol>
+      <li>Tocá el botón de descarga desde el teléfono.</li>
+      <li>Si Chrome avisa que "este tipo de archivo puede ser dañino", tocá <strong>Descargar de todos modos</strong>. Es un APK fuera de la Play Store, por eso el aviso.</li>
+      <li>Abrí el archivo descargado.</li>
+      <li>Si el teléfono pide permiso para instalar apps desconocidas, activalo para Chrome y volvé a intentar.</li>
+      <li>Listo. La app se llama <strong>GLP CR</strong>.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Qué hace</h2>
+    <ul>
+      <li>Toma tu ubicación y te muestra las estaciones más cercanas, ordenadas por distancia.</li>
+      <li>Filtro <strong>Solo GLP</strong> o <strong>Todas</strong>, con radios de 5, 10, 25, 50 y 100 km.</li>
+      <li>Botones directos a <strong>Waze</strong> y <strong>Google Maps</strong> para arrancar la navegación.</li>
+      <li>Tocás cualquier punto del mapa y busca desde ahí, para planear otra ruta.</li>
+      <li>Funciona sin señal: los datos y el mapa ya visto quedan guardados en el teléfono.</li>
+    </ul>
+  </section>
+
+  <div class="aviso">
+    <strong>Antes de manejar hasta una estación, confirmá por teléfono.</strong>
+    El dato indica que la estación <em>vende</em> GLP según el registro de Aresep, no que hoy tenga producto disponible.
+  </div>
+
+  <section>
+    <h2>De dónde salen los datos</h2>
+    <p>
+      Del registro público de estaciones de servicio de la
+      <a href="https://mapas.aresep.go.cr/server/rest/services/I_Energia_Externo_PII/I_Energia_Externo_Estaciones/MapServer"
+         target="_blank" rel="noopener">ARESEP</a> (Autoridad Reguladora de los Servicios Públicos).
+      Son <strong>420 estaciones</strong>, de las cuales <strong>135 registran venta de GLP</strong>.
+    </p>
+    <p>
+      Los datos se descargan a mano periódicamente y se publican como un archivo estático.
+      La app no consulta los servidores de Aresep: así no se les satura el servicio.
+      Podés ver el archivo en <a href="estaciones.json">estaciones.json</a>.
+    </p>
+    <p>
+      Servicio de mapas: teselas de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+      (© colaboradores de OpenStreetMap).
+    </p>
+  </section>
+
+  <section>
+    <h2>Privacidad</h2>
+    <p>
+      No hay cuentas, ni servidores propios, ni analítica, ni rastreo.
+      Tu ubicación se usa solo en tu teléfono para calcular distancias: nunca se envía a ningún lado.
+    </p>
+  </section>
+
+</main>
+
+<footer>
+  GLP CR · Datos: ARESEP · Mapas: © OpenStreetMap
+</footer>
+
+</body>
+</html>

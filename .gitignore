@@ -15,6 +15,12 @@ captures/
 *.ap_
 *.dex
 
+# ── Credenciales git: NUNCA subir esto ──
+.git-token
+.git-token-store
+.git-credentials
+*.token
+
 # ── Firma: NUNCA subir esto a un repositorio ──
 keystore.properties
 *.jks

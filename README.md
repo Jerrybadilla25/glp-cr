@@ -134,7 +134,21 @@ lleve los datos nuevos. Si no querés recompilar, alcanza con subir
 
 ## Firmar el APK para repartirlo
 
-Un APK sin firmar no se puede instalar. Generá tu llave una sola vez:
+> **En este proyecto la llave YA está creada.** Existen `glp-release.jks` y
+> `keystore.properties` en la raíz, y `./gradlew assembleRelease` ya produce un
+> APK firmado en `app/build/outputs/apk/release/app-release.apk`.
+>
+> **Respaldá `glp-release.jks` y `keystore.properties` AHORA** (copialos a un
+> pendrive, a tu nube, o donde no los pierdas). Están excluidos de git a
+> propósito, así que un `git clone` **no** los trae. Si los perdés, no vas a
+> poder publicar actualizaciones: Android exige que todas las versiones de una
+> app estén firmadas con la misma llave, y habría que desinstalar y reinstalar
+> en todos los teléfonos.
+>
+> Si querés empezar de cero con otra llave, borrá esos dos archivos y seguí
+> los pasos de abajo.
+
+Un APK sin firmar no se puede instalar. La llave se genera una sola vez:
 
 ```bash
 keytool -genkeypair -v \

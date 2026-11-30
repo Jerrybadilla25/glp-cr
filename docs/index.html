@@ -83,10 +83,22 @@
 
 <main>
 
-  <a class="boton" href="https://github.com/Jerrybadilla25/glp-cr/releases/latest">
-    Descargar la app (APK)
+  <!--
+    El botón apunta DIRECTO al archivo de la versión, no a /releases/latest.
+    Motivo: GitHub cachea el redirect de /releases/latest y durante un rato
+    seguía mandando a la versión anterior. El enlace directo nunca falla.
+
+    AL PUBLICAR UNA VERSIÓN NUEVA hay que actualizar estas dos cosas:
+      1. el número en la URL de abajo (v1.0.3 -> v1.0.4)
+      2. el texto del botón
+  -->
+  <a class="boton" href="https://github.com/Jerrybadilla25/glp-cr/releases/download/v1.0.3/GLP-CR-1.0.3.apk">
+    Descargar GLP CR 1.0.3 (APK)
   </a>
-  <p class="nota">Android 7.0 o superior · Gratis · Sin publicidad · Sin registro</p>
+  <p class="nota">Versión 1.0.3 · Android 7.0 o superior · Gratis · Sin publicidad · Sin registro</p>
+  <p class="nota" style="margin-top:6px">
+    <a href="https://github.com/Jerrybadilla25/glp-cr/releases">Ver todas las versiones</a>
+  </p>
 
   <section>
     <h2>Cómo instalarla</h2>

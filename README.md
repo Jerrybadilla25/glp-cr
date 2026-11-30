@@ -238,7 +238,17 @@ la URL (la app sigue funcionando con el respaldo interno).
 `app-release.apk`, publicá.
 
 El enlace `https://github.com/Jerrybadilla25/glp-cr/releases/latest` siempre lleva
-a la última versión, y la página `docs/index.html` ya apunta ahí.
+a la última versión, pero **GitHub cachea ese redirect** y durante un rato puede
+seguir mandando a la versión anterior. Por eso el botón de `docs/index.html`
+apunta directo al archivo:
+
+```html
+https://github.com/Jerrybadilla25/glp-cr/releases/download/v1.0.3/GLP-CR-1.0.3.apk
+```
+
+> **Al publicar una versión nueva hay que actualizar el número en esa URL y el
+> texto del botón** (está comentado en el HTML, paso a paso). Si se olvida, la
+> página sigue repartiendo la versión anterior aunque haya una más nueva.
 
 ### 5. Cómo lo instala un chofer
 

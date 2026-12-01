@@ -64,10 +64,15 @@ class MainActivity : ComponentActivity() {
                             alCambiarRadio = { km -> modelo.cambiarRadio(km) },
                             alCambiarFiltro = { soloGlp -> modelo.cambiarFiltro(soloGlp) },
                             alTocarMapa = { lat, lng -> modelo.buscarDesdeMapa(lat, lng) },
+                            alMoverMapa = { lat, lng -> modelo.alMoverMapa(lat, lng) },
                             alVolverAUbicacion = { alPedirUbicacion() },
                             alReintentarUbicacion = { alPedirUbicacion() },
+                            alBuscarEnZona = { modelo.buscarEnCentroMapa() },
+                            alAlternarMapaOscuro = { modelo.alternarMapaOscuro() },
                             alCerrarAviso = { modelo.cerrarAviso() },
                             alActualizarDatos = { modelo.actualizarDatos() },
+                            // Fase 2: todavía no hace nada.
+                            alConfirmar = { },
                         ),
                     )
                 }

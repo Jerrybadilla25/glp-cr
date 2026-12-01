@@ -55,4 +55,29 @@ object Distancia {
             else -> "${distanciaKm.roundToInt()} km"
         }
     }
+
+    /**
+     * Igual que [formatear] pero con "~" adelante.
+     *
+     * El "~" no es decorativo: la distancia es en línea recta, no por carretera.
+     * En Costa Rica, entre la recta y la ruta real puede haber mucha diferencia
+     * (montañas, ríos, un solo puente). Mostrar "1.5 km" a secas sería mentirle
+     * al chofer.
+     */
+    fun formatearAprox(distanciaKm: Double): String = "~" + formatear(distanciaKm)
+
+    /**
+     * Versión corta para los marcadores del mapa: solo el número, sin unidad.
+     * Se usa dentro de la píldora verde, donde " km" no cabe.
+     *
+     *   "850" (metros) · "3.2" · "47"
+     */
+    fun corto(distanciaKm: Double): String {
+        if (!distanciaKm.isFinite() || distanciaKm < 0) return "—"
+        return when {
+            distanciaKm < 1.0 -> "${(distanciaKm * 1000 / 10).roundToInt() * 10}"
+            distanciaKm < 10.0 -> String.format(Locale.US, "%.1f", distanciaKm)
+            else -> "${distanciaKm.roundToInt()}"
+        }
+    }
 }

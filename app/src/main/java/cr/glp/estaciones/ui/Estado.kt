@@ -73,9 +73,6 @@ data class EstadoUi(
     /** Texto del aviso cuando la app amplió el radio sola. */
     val avisoRadio: String? = null,
 
-    /** Teselas oscuras del mapa (para manejar de noche). */
-    val mapaOscuro: Boolean = false,
-
     /** El mapa se movió lejos del punto de búsqueda: ofrecer buscar ahí. */
     val centroLejos: Boolean = false,
 )
@@ -113,12 +110,6 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
      */
     private var ultimoCentradoMs = 0L
 
-    /** ¿El teléfono está en modo oscuro? Es el valor por defecto del mapa. */
-    private val sistemaOscuro: Boolean =
-        (app.resources.configuration.uiMode and
-            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-
     private val soloGlpInicial: Boolean =
         prefs.getBoolean(Config.PREF_SOLO_GLP, Config.SOLO_GLP_DEFECTO)
 
@@ -131,7 +122,6 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
                 if (soloGlpInicial) Config.RADIO_DEFECTO_GLP else Config.RADIO_DEFECTO_TODAS,
             ),
             soloGlp = soloGlpInicial,
-            mapaOscuro = prefs.getBoolean(Config.PREF_MAPA_OSCURO, sistemaOscuro),
         ),
     )
         private set
@@ -307,13 +297,6 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
         // Al elegir radio a mano se descarta el aviso de ampliación anterior.
         ui = ui.copy(radioKm = km, seleccionadaId = null, avisoRadio = null)
         recalcular()
-    }
-
-    /** Interruptor de teselas oscuras. */
-    fun alternarMapaOscuro() {
-        val nuevo = !ui.mapaOscuro
-        prefs.edit().putBoolean(Config.PREF_MAPA_OSCURO, nuevo).apply()
-        ui = ui.copy(mapaOscuro = nuevo)
     }
 
     /**

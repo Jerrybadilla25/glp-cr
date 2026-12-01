@@ -96,8 +96,4 @@ object Config {
     const val PREF_RADIO = "radio_km"
     const val PREF_SOLO_GLP = "solo_glp"
 
-    /**
-     * Modo oscuro del mapa: null = seguir al teléfono, true/false = forzado.
-     */
-    const val PREF_MAPA_OSCURO = "mapa_oscuro"
 }

@@ -1,6 +1,7 @@
 package cr.glp.estaciones.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -87,7 +89,6 @@ data class Acciones(
     val alVolverAUbicacion: () -> Unit,
     val alReintentarUbicacion: () -> Unit,
     val alBuscarEnZona: () -> Unit,
-    val alAlternarMapaOscuro: () -> Unit,
     val alCerrarAviso: () -> Unit,
     val alActualizarDatos: () -> Unit,
     /**
@@ -125,7 +126,6 @@ fun PantallaGlp(
             origen = estado.origen,
             seleccionadaId = estado.seleccionadaId,
             peticion = peticionCentrado,
-            mapaOscuro = estado.mapaOscuro,
             alturaCubierta = altoApilado,
             onSeleccionar = acciones.alSeleccionar,
             onTocarMapa = acciones.alTocarMapa,
@@ -138,46 +138,17 @@ fun PantallaGlp(
 
         // ── Atribución del mapa (la piden OpenStreetMap y CARTO) ──
         Text(
-            text = if (estado.mapaOscuro) "© OpenStreetMap · © CARTO" else "© OpenStreetMap",
+            text = "© OpenStreetMap",
             style = MaterialTheme.typography.labelSmall,
-            color = if (estado.mapaOscuro) Color.White.copy(alpha = 0.85f) else Color(0xFF334155),
+            color = Color(0xFF334155),
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(start = 12.dp, top = 10.dp)
-                .background(
-                    color = if (estado.mapaOscuro) Color(0x66000000) else Color(0xCCFFFFFF),
-                    shape = RoundedCornerShape(6.dp),
-                )
+                .background(color = Color(0xCCFFFFFF), shape = RoundedCornerShape(6.dp))
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
 
-        // ── Interruptor de mapa oscuro ──
-        IconButton(
-            onClick = acciones.alAlternarMapaOscuro,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(end = 8.dp, top = 4.dp)
-                .size(48.dp)
-                .background(
-                    color = if (estado.mapaOscuro) Color(0x99000000) else Color(0xCCFFFFFF),
-                    shape = CircleShape,
-                ),
-        ) {
-            Icon(
-                painter = painterResource(
-                    if (estado.mapaOscuro) R.drawable.ic_luna else R.drawable.ic_sol,
-                ),
-                contentDescription = if (estado.mapaOscuro) {
-                    "Usar mapa claro"
-                } else {
-                    "Usar mapa oscuro"
-                },
-                tint = if (estado.mapaOscuro) Color.White else Color(0xFF0F172A),
-                modifier = Modifier.size(22.dp),
-            )
-        }
 
         // ── Botones flotantes sobre el mapa ──
         Column(
@@ -570,23 +541,48 @@ private fun ContenidoLista(estado: EstadoUi, acciones: Acciones) {
 }
 
 /**
- * Radios en dos filas: en una sola fila el último chip quedaba cortado y no
- * había pista de que se podía deslizar.
+ * Radios en una sola fila que se desliza con el dedo.
+ *
+ * El degradado de la derecha es la pista de que hay más chips: sin él, el
+ * último quedaba cortado a media palabra y parecía un error de la app.
  */
 @Composable
 private fun SelectorRadio(estado: EstadoUi, acciones: Acciones) {
-    val filas = Config.RADIOS_KM.chunked(3)
-    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        for (fila in filas) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (km in fila) {
-                    FilterChip(
-                        selected = estado.radioKm == km,
-                        onClick = { acciones.alCambiarRadio(km) },
-                        label = { Text("$km km") },
-                    )
-                }
+    val desplazamiento = rememberScrollState()
+    val quedanMas = desplazamiento.canScrollForward
+
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(desplazamiento),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (km in Config.RADIOS_KM) {
+                FilterChip(
+                    selected = estado.radioKm == km,
+                    onClick = { acciones.alCambiarRadio(km) },
+                    label = { Text("$km km") },
+                )
             }
+        }
+
+        // Sombra suave en el borde derecho, solo mientras queden chips por ver.
+        if (quedanMas) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(36.dp)
+                    .height(40.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+                                MaterialTheme.colorScheme.surface,
+                            ),
+                        ),
+                    ),
+            )
         }
     }
 }

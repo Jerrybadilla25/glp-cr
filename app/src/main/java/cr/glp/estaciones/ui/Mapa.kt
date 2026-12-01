@@ -24,7 +24,6 @@ import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
@@ -38,21 +37,6 @@ private const val UMBRAL_AGRUPAR = 26
 /** Lado de la celda de agrupación, en dp. */
 private const val CELDA_DP = 110
 
-/**
- * Teselas oscuras de CARTO. Se usan de noche: el mapa claro encandila.
- *
- * Las teselas de CARTO son gratuitas para uso no comercial y piden atribución.
- * Si la app crece mucho, conviene pasar a un plan pago o a un servidor propio.
- */
-private val TESELAS_OSCURAS = XYTileSource(
-    "CartoOscuro",
-    0,
-    19,
-    256,
-    ".png",
-    arrayOf("https://a.basemaps.cartocdn.com/dark_all/"),
-    "© OpenStreetMap · © CARTO",
-)
 
 /**
  * Mapa con las estaciones y el punto de origen.
@@ -73,7 +57,6 @@ fun MapaEstaciones(
     origen: Origen?,
     seleccionadaId: String?,
     peticion: PeticionCentrado?,
-    mapaOscuro: Boolean,
     /**
      * Altura de la hoja inferior. El mapa se centra en el área VISIBLE, no en
      * el centro geométrico de la pantalla; si no, al tocar una estación el
@@ -92,8 +75,6 @@ fun MapaEstaciones(
 
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var overlay by remember { mutableStateOf<OverlayEstaciones?>(null) }
-    // Qué teselas están puestas ahora, para no reasignarlas en cada recomposición.
-    var oscuroAplicado by remember { mutableStateOf<Boolean?>(null) }
 
     AndroidView(
         modifier = modifier,
@@ -108,7 +89,9 @@ fun MapaEstaciones(
             }
 
             MapView(contexto).apply {
-                setTileSource(if (mapaOscuro) TESELAS_OSCURAS else TileSourceFactory.MAPNIK)
+                // El mapa siempre igual, en los dos temas: teselas claras de OSM.
+                // Lo que cambia con el tema del teléfono es la interfaz, no el mapa.
+                setTileSource(TileSourceFactory.MAPNIK)
                 setMultiTouchControls(true)
                 zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                 minZoomLevel = 6.0
@@ -170,14 +153,6 @@ fun MapaEstaciones(
             capa.origen = origen
             capa.estaciones = estaciones
             capa.seleccionadaId = seleccionadaId
-            capa.oscuro = mapaOscuro
-
-            // Cambio de teselas en caliente, sin recrear la vista.
-            if (oscuroAplicado != mapaOscuro) {
-                mv.setTileSource(if (mapaOscuro) TESELAS_OSCURAS else TileSourceFactory.MAPNIK)
-                oscuroAplicado = mapaOscuro
-            }
-
             // Red de seguridad: si algo vaciara la lista de overlays, la reponemos.
             if (!mv.overlays.contains(capa)) mv.overlays.add(capa)
 
@@ -215,7 +190,6 @@ private class OverlayEstaciones : Overlay() {
     var origen: Origen? = null
     var estaciones: List<EstacionCercana> = emptyList()
     var seleccionadaId: String? = null
-    var oscuro: Boolean = false
 
     var alSeleccionar: (String) -> Unit = {}
     var alTocarMapa: (Double, Double) -> Unit = { _, _ -> }
@@ -354,7 +328,7 @@ private class OverlayEstaciones : Overlay() {
 
         if (!e.estacion.glp) {
             // Punto neutro: no compite con el verde y no tapa los nombres de calles.
-            val color = if (oscuro) 0xFFCBD5E1.toInt() else 0xFF64748B.toInt()
+            val color = 0xFF64748B.toInt()
             canvas.drawCircle(x.toFloat(), y.toFloat(), radioPuntoPx.toFloat(), pincelBlanco)
             pincelColor.color = color
             canvas.drawCircle(x.toFloat(), y.toFloat(), radioPuntoPx * 0.72f, pincelColor)
@@ -460,7 +434,7 @@ private class OverlayEstaciones : Overlay() {
             pincelColor.color = VERDE
             canvas.drawCircle(cx, cy, r * 1.08f, pincelColor)
         }
-        pincelColor.color = if (oscuro) 0xFF334155.toInt() else 0xFF475569.toInt()
+        pincelColor.color = 0xFF475569.toInt()
         canvas.drawCircle(cx, cy, r * 0.88f, pincelColor)
 
         pincelTexto.letterSpacing = 0f

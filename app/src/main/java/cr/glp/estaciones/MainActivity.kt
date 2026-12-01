@@ -68,7 +68,6 @@ class MainActivity : ComponentActivity() {
                             alVolverAUbicacion = { alPedirUbicacion() },
                             alReintentarUbicacion = { alPedirUbicacion() },
                             alBuscarEnZona = { modelo.buscarEnCentroMapa() },
-                            alAlternarMapaOscuro = { modelo.alternarMapaOscuro() },
                             alCerrarAviso = { modelo.cerrarAviso() },
                             alActualizarDatos = { modelo.actualizarDatos() },
                             // Fase 2: todavía no hace nada.

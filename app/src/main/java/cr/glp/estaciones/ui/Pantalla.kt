@@ -179,18 +179,6 @@ fun PantallaGlp(
             )
         }
 
-        // ── Aviso: buscando desde un punto del mapa ──
-        // Va abajo y a la izquierda a propósito. Arriba tapaba los pines
-        // cercanos y competía con la barra de estado del teléfono.
-        if (estado.origen?.tipo == TipoOrigen.PUNTO_MAPA) {
-            AvisoPuntoDeBusqueda(
-                alVolver = acciones.alVolverAUbicacion,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = altoApilado + 14.dp),
-            )
-        }
-
         // ── Botones flotantes sobre el mapa ──
         Column(
             modifier = Modifier
@@ -278,7 +266,7 @@ fun PantallaGlp(
 }
 
 // Fracciones de la hoja inferior, relativas a la altura de la pantalla.
-private const val FRACCION_ASOMADA = 0.30f
+private const val FRACCION_ASOMADA = 0.34f
 private const val FRACCION_MEDIA = 0.58f
 private const val FRACCION_EXPANDIDA = 0.92f
 
@@ -370,15 +358,33 @@ private fun ContenidoAsomado(estado: EstadoUi, acciones: Acciones) {
             .padding(horizontal = 16.dp)
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
+        if (estado.origen?.tipo == TipoOrigen.PUNTO_MAPA) {
+            // En el estado asomado no se ve el subtítulo del panel, así que la
+            // aclaración va acá arriba: abajo de la tarjeta quedaba recortada.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Desde el punto que tocaste",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(
+                    onClick = acciones.alVolverAUbicacion,
+                    modifier = Modifier.heightIn(min = 40.dp),
+                ) {
+                    Text("Mi ubicación", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+
         if (estado.avisoRadio != null) {
             Text(
                 text = estado.avisoRadio,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
         }
 
         if (cercana == null) {
@@ -401,12 +407,7 @@ private fun ContenidoAsomado(estado: EstadoUi, acciones: Acciones) {
             alTocar = { acciones.alSeleccionar(cercana.estacion.id) },
         )
 
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "Deslizá hacia arriba para ver las ${estado.estacionesVisibles.size} más cercanas",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
     }
 }
 
@@ -866,44 +867,6 @@ private fun BotonNavegacion(
     }
 }
 
-/**
- * Aviso discreto de que las distancias se miden desde un punto tocado en el
- * mapa, no desde el carro. Va sobre el mapa pero abajo, fuera del centro.
- */
-@Composable
-private fun AvisoPuntoDeBusqueda(alVolver: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        shadowElevation = 8.dp,
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Filled.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = "Buscando desde un punto",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(
-                onClick = alVolver,
-                modifier = Modifier.heightIn(min = 44.dp),
-            ) {
-                Text("Mi ubicación", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-    }
-}
 
 @Composable
 private fun Banner(estado: EstadoUi, acciones: Acciones) {
@@ -1033,7 +996,11 @@ private fun textoConteo(estado: EstadoUi): String {
 private fun textoSubtitulo(estado: EstadoUi): String {
     val partes = mutableListOf<String>()
     partes += if (estado.soloGlp) "con GLP en ${estado.radioKm} km" else "en ${estado.radioKm} km"
-    estado.generadoEl?.let { partes += "datos de $it" }
+    // Si el chofer tocó el mapa, las distancias no salen de su ubicación:
+    // hay que decirlo justo donde están los números que se miden desde ahí.
+    if (estado.origen?.tipo == TipoOrigen.PUNTO_MAPA) {
+        partes += "desde el punto que tocaste"
+    }
     return partes.joinToString(" · ")
 }
 

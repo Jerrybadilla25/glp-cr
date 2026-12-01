@@ -3,36 +3,11 @@ package cr.glp.estaciones.data
 /**
  * Constantes de configuración de la app.
  *
- * Lo ÚNICO que hay que editar a mano para dejar la app funcionando con tus
- * propios datos es [URL_DATOS].
+ * Los datos viajan dentro del APK (ver `RepositorioDatos`): no hay URL que
+ * configurar ni descargas en tiempo de ejecución.
  */
 object Config {
 
-    /**
-     * URL pública de `estaciones.json` en GitHub Pages.
-     *
-     * ┌──────────────────────────────────────────────────────────────────┐
-     * │ CAMBIAR ESTO cuando publiques el repositorio.                     │
-     * │                                                                  │
-     * │ Si publicás el repo en  https://github.com/mi-usuario/glp-cr     │
-     * │ la carpeta `docs/` queda servida en:                             │
-     * │     https://mi-usuario.github.io/glp-cr/estaciones.json          │
-     * └──────────────────────────────────────────────────────────────────┘
-     *
-     * Si la URL está mal o no hay internet, la app NO se rompe: usa el JSON
-     * que viene dentro del APK y lo dice con un mensaje claro.
-     */
-    const val URL_DATOS = "https://jerrybadilla25.github.io/glp-cr/estaciones.json"
-
-    /**
-     * ¿[URL_DATOS] apunta a una URL real?
-     *
-     * En este proyecto ya sí. El chequeo queda como red de seguridad para quien
-     * haga un fork y olvide cambiar la constante: en ese caso la app avisa que
-     * falta configurar, en vez de tirar un error de red confuso.
-     */
-    fun urlConfigurada(): Boolean =
-        URL_DATOS.startsWith("https://") && !URL_DATOS.contains("TU-USUARIO")
 
     /** Radios de búsqueda que ofrece el selector, en kilómetros. */
     val RADIOS_KM = listOf(5, 10, 25, 50, 100)
@@ -67,8 +42,8 @@ object Config {
      */
     const val KM_PARA_BUSCAR_EN_ZONA = 3.0
 
-    /** Filtro inicial: solo estaciones que venden GLP. */
-    const val SOLO_GLP_DEFECTO = true
+    /** Modo con el que arranca la app. */
+    const val MODO_DEFECTO = 0 // 0 = GLP, 1 = GASOLINA, 2 = ELECTRICO
 
     /** Centro de respaldo cuando el chofer niega el permiso de ubicación. */
     const val SAN_JOSE_LAT = 9.9281
@@ -94,6 +69,6 @@ object Config {
 
     // ── Claves de preferencias guardadas en el teléfono ──
     const val PREF_RADIO = "radio_km"
-    const val PREF_SOLO_GLP = "solo_glp"
+    const val PREF_MODO = "modo"
 
 }

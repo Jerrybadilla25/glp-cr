@@ -4,8 +4,9 @@ App Android nativa para choferes. Al abrirla centra el mapa en tu ubicación y
 lista las gasolineras más cercanas **ordenadas por distancia**, con botones
 directos a **Waze** y **Google Maps**.
 
-Incluye **las 420 estaciones** del país: 135 que reportan venta de GLP y 285 de
-solo gasolina, con un filtro para ver unas u otras.
+Incluye **las 420 estaciones** del país (135 con GLP, 285 de solo gasolina) y
+además **175 puntos de carga eléctricos**, con tres vistas excluyentes:
+**Solo GLP**, **Gasolina** y **Eléctrico**.
 
 > **Aviso importante para el chofer:** el dato indica que la estación *vende*
 > GLP según el registro de Aresep, **no** que hoy tenga producto disponible.
@@ -106,17 +107,41 @@ Para correr las pruebas:
 La app **nunca** consulta a Aresep. Eso es a propósito: así no se les satura el
 servidor, la app abre al instante y funciona sin señal.
 
+Los datos **viajan dentro del APK**. La app no descarga nada en tiempo de
+ejecución: las actualizaciones llegan a los usuarios con la versión nueva de la
+app. (Hasta la 1.0.5 había un botón "Actualizar datos" que bajaba el JSON de
+GitHub Pages; se quitó a propósito para tener un solo camino de datos.)
+
 El flujo es este:
 
 ```
-Aresep (ArcGIS)
-      │  ← vos corrés este comando a mano cuando quieras
-      ▼
-node scripts/actualizar-datos.mjs
-      │
-      ├──► app/src/main/assets/estaciones.json   (respaldo dentro del APK)
-      └──► docs/estaciones.json                  (se publica en GitHub Pages)
+Aresep (ArcGIS)          Open Charge Map (API)
+      │                          │
+      ▼                          ▼
+scripts/actualizar-datos.mjs   scripts/actualizar-cargadores.mjs
+      │                          │
+      ├──► app/src/main/assets/estaciones.json
+      │    app/src/main/assets/cargadores.json
+      │                          │
+      └──► docs/estaciones.json · docs/cargadores.json
+                                     │
+                              ./gradlew assembleRelease
+                                     │
+                                  APK nuevo
 ```
+
+Los dos scripts se corren a mano. Aresep y Open Charge Map reciben **una sola
+consulta cada uno**, y la hacen los scripts, nunca la app.
+
+La llave de Open Charge Map va en un archivo `.ocm-key` en la raíz (excluido de
+git) o en la variable de entorno `OCM_API_KEY`:
+
+```bash
+node scripts/actualizar-datos.mjs
+node scripts/actualizar-cargadores.mjs
+```
+
+Después: `./gradlew assembleRelease` y publicar.
 
 ```bash
 node scripts/actualizar-datos.mjs
@@ -435,4 +460,7 @@ completa sin ellas.
   servicio. Servicio ArcGIS en `mapas.aresep.go.cr`.
 - **Mapas:** © colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright),
   servidos por osmdroid.
+- **Cargadores eléctricos:** [Open Charge Map](https://openchargemap.org),
+  licencia **CC BY 4.0**. La atribución se muestra en pantalla cuando se ve el
+  modo eléctrico, como exigen sus términos.
 - **Código de esta app:** tuyo, hacé con él lo que quieras.

@@ -5,35 +5,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-
-/** De dónde salieron los datos que se están mostrando. */
-enum class OrigenDatos {
-    /** Archivo descargado antes y guardado en el teléfono. */
-    CACHE,
-
-    /** El JSON que viene dentro del APK. */
-    RESPALDO_APK,
-}
-
-/** Datos listos para usar, con su procedencia. */
-data class DatosCargados(
-    val archivo: ArchivoEstaciones,
-    val origen: OrigenDatos,
-    /** Momento en que se guardó en el teléfono, en milisegundos. Null si es el respaldo del APK. */
-    val guardadoEl: Long?,
-)
 
 /**
- * Lee y guarda el JSON de estaciones.
+ * Lee los datos que viajan dentro del APK.
  *
- * Orden de preferencia al abrir la app:
- *   1. Archivo guardado en el teléfono (lo más nuevo que se haya descargado).
- *   2. JSON incluido en el APK (`assets/estaciones.json`).
+ * ─── Por qué ya no hay descargas ───
+ * Hasta la 1.0.5 la app bajaba `estaciones.json` desde GitHub Pages con un
+ * botón "Actualizar". Se quitó a propósito:
  *
- * Nunca consulta a Aresep. Solo, si el chofer toca "Actualizar", baja
- * `estaciones.json` desde GitHub Pages.
+ *  · Un solo camino de datos, más simple de razonar y de probar.
+ *  · Nada que pueda fallar por red, URL mal configurada o servidor caído.
+ *  · Aresep y Open Charge Map reciben una sola consulta, y la hacen los
+ *    scripts del proyecto, nunca la app.
+ *  · Las correcciones llegan a todos los usuarios con la actualización del APK.
+ *
+ * Todo lo que el usuario ve está en `assets/`. Si hay que actualizar los
+ * datos: se corren los scripts, se recompila y se publica la versión nueva.
  */
 class RepositorioDatos(private val ctx: Context) {
 
@@ -42,168 +29,72 @@ class RepositorioDatos(private val ctx: Context) {
         isLenient = true
     }
 
-    private val prefs = ctx.getSharedPreferences("glp_datos", Context.MODE_PRIVATE)
-
-    private val archivoCache: File
-        get() = File(ctx.filesDir, "estaciones.json")
-
     /**
-     * Carga los datos disponibles sin usar la red.
-     * Siempre devuelve algo si el APK trae su respaldo; lanza si ni eso sirve.
-     */
-    suspend fun cargar(): DatosCargados = withContext(Dispatchers.IO) {
-        leerArchivo(archivoCache, OrigenDatos.CACHE)?.let { return@withContext it }
-        leerRespaldoApk()
-    }
-
-    /**
-     * Baja `estaciones.json` desde [url] y lo guarda.
+     * Borra el archivo que dejaban las versiones anteriores al descargar.
      *
-     * No sobrescribe nada si la descarga o el parseo fallan: los datos que ya
-     * están en el teléfono se quedan como estaban.
+     * Si quedara, taparía los datos nuevos incluidos en el APK: es justo el
+     * error que hay que evitar al migrar desde la 1.0.5 en adelante.
      */
-    suspend fun descargar(url: String): Result<DatosCargados> = withContext(Dispatchers.IO) {
+    fun limpiarCacheAnterior() {
         runCatching {
-            val bytes = descargarBytes(url)
-            val texto = bytes.toString(Charsets.UTF_8)
-
-            val archivo = try {
-                json.decodeFromString<ArchivoEstaciones>(texto)
-            } catch (e: Exception) {
-                error(
-                    "El archivo descargado no tiene el formato esperado.\n" +
-                        "¿Seguro que es el estaciones.json generado por el script?\n\n" +
-                        "Detalle técnico: ${e.message}",
-                )
-            }
-
-            validar(archivo)
-
-            // Guardado atómico: primero a un temporal y luego renombramos,
-            // para que un corte de batería no deje un JSON a medias.
-            val temporal = File(ctx.filesDir, "estaciones.json.tmp")
-            temporal.writeBytes(bytes)
-            if (!temporal.renameTo(archivoCache)) {
-                archivoCache.delete()
-                if (!temporal.renameTo(archivoCache)) {
-                    temporal.delete()
-                    error("No se pudo guardar el archivo en el teléfono.")
-                }
-            }
-            prefs.edit().putLong(CLAVE_GUARDADO, System.currentTimeMillis()).apply()
-
-            DatosCargados(
-                archivo = archivo,
-                origen = OrigenDatos.CACHE,
-                guardadoEl = System.currentTimeMillis(),
-            )
+            val viejo = File(ctx.filesDir, "estaciones.json")
+            if (viejo.exists()) viejo.delete()
+            ctx.getSharedPreferences("glp_datos", Context.MODE_PRIVATE).edit()
+                .remove("guardado_el")
+                .apply()
         }
     }
 
-    /** Milisegundos desde la última actualización, o null si nunca se actualizó. */
-    fun milisegundosDesdeActualizacion(): Long? {
-        val guardado = prefs.getLong(CLAVE_GUARDADO, 0L)
-        if (guardado <= 0L) return null
-        return System.currentTimeMillis() - guardado
-    }
-
-    /** Días desde la última actualización, o null. */
-    fun diasDesdeActualizacion(): Long? {
-        val ms = milisegundosDesdeActualizacion() ?: return null
-        return ms / (1000L * 60 * 60 * 24)
-    }
-
-    // ── Internos ────────────────────────────────────────────────────────────
-
-    private fun leerArchivo(archivo: File, origen: OrigenDatos): DatosCargados? {
-        if (!archivo.exists() || archivo.length() == 0L) return null
-        return runCatching {
-            val texto = archivo.readText(Charsets.UTF_8)
-            val datos = json.decodeFromString<ArchivoEstaciones>(texto)
-            validar(datos)
-            DatosCargados(
-                archivo = datos,
-                origen = origen,
-                guardadoEl = prefs.getLong(CLAVE_GUARDADO, 0L).takeIf { it > 0L },
-            )
-        }.getOrNull()
-    }
-
-    private fun leerRespaldoApk(): DatosCargados {
-        val texto = runCatching {
-            ctx.assets.open("estaciones.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        }.getOrElse {
-            error(
-                "La app no trae datos de respaldo. " +
-                    "Corré scripts/actualizar-datos.mjs y volvé a compilar el APK.",
-            )
+    suspend fun cargarEstaciones(): ArchivoEstaciones = withContext(Dispatchers.IO) {
+        val texto = leerAsset("estaciones.json") {
+            "La app no trae las estaciones. " +
+                "Corré scripts/actualizar-datos.mjs y volvé a compilar el APK."
         }
 
         val datos = runCatching { json.decodeFromString<ArchivoEstaciones>(texto) }.getOrElse {
-            error("El archivo de respaldo incluido en la app está dañado: ${it.message}")
+            error("El archivo de estaciones incluido en la app está dañado: ${it.message}")
         }
 
-        validar(datos)
-        return DatosCargados(archivo = datos, origen = OrigenDatos.RESPALDO_APK, guardadoEl = null)
-    }
-
-    /** Rechaza archivos que no sirven, con un mensaje que explique por qué. */
-    private fun validar(datos: ArchivoEstaciones) {
-        if (datos.estaciones.isEmpty()) {
-            error("El archivo no trae ninguna estación.")
-        }
+        if (datos.estaciones.isEmpty()) error("El archivo de estaciones no trae ninguna.")
         if (datos.formato != 1) {
             error(
-                "El archivo es de una versión distinta (formato ${datos.formato}). " +
-                    "Actualizá la app o volvé a generar el JSON.",
+                "Las estaciones vienen en un formato distinto (${datos.formato}). " +
+                    "Volvé a generar el archivo.",
             )
         }
         val fueraDePais = datos.estaciones.count {
             it.lat !in 8.0..11.4 || it.lng !in -86.0..-82.3
         }
         if (fueraDePais > 0) {
+            error("Hay $fueraDePais estación(es) con coordenadas fuera de Costa Rica.")
+        }
+
+        datos
+    }
+
+    suspend fun cargarCargadores(): ArchivoCargadores = withContext(Dispatchers.IO) {
+        val texto = leerAsset("cargadores.json") {
+            "La app no trae los cargadores eléctricos. " +
+                "Corré scripts/actualizar-cargadores.mjs y volvé a compilar el APK."
+        }
+
+        val datos = runCatching { json.decodeFromString<ArchivoCargadores>(texto) }.getOrElse {
+            error("El archivo de cargadores incluido en la app está dañado: ${it.message}")
+        }
+
+        if (datos.cargadores.isEmpty()) error("El archivo de cargadores no trae ninguno.")
+        if (datos.formato != 1) {
             error(
-                "El archivo tiene $fueraDePais estación(es) con coordenadas fuera de " +
-                    "Costa Rica. Revisá cómo se generó.",
+                "Los cargadores vienen en un formato distinto (${datos.formato}). " +
+                    "Volvé a generar el archivo.",
             )
         }
+
+        datos
     }
 
-    private fun descargarBytes(url: String): ByteArray {
-        val conexion = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 20_000
-            requestMethod = "GET"
-            instanceFollowRedirects = true
-            // GitHub Pages a veces sirve desde caché; pedimos la versión vigente.
-            setRequestProperty("Cache-Control", "no-cache")
-            setRequestProperty("Accept", "application/json")
-        }
-
-        try {
-            val codigo = conexion.responseCode
-            if (codigo != HttpURLConnection.HTTP_OK) {
-                val detalle = when (codigo) {
-                    404 -> "La URL no existe. Revisá Config.URL_DATOS."
-                    403 -> "El servidor negó el acceso a la URL."
-                    else -> "El servidor respondió $codigo."
-                }
-                error("No se pudo descargar los datos.\n$detalle\n\nURL: $url")
-            }
-            return conexion.inputStream.use { it.readBytes() }
-        } catch (e: Exception) {
-            throw IllegalStateException(
-                "No se pudo conectar para descargar los datos.\n" +
-                    "Revisá tu conexión a internet.\n\n" +
-                    "Detalle: ${e.message}\nURL: $url",
-                e,
-            )
-        } finally {
-            conexion.disconnect()
-        }
-    }
-
-    private companion object {
-        const val CLAVE_GUARDADO = "guardado_el"
-    }
+    private fun leerAsset(nombre: String, mensajeSiFalta: () -> String): String =
+        runCatching {
+            ctx.assets.open(nombre).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrElse { error(mensajeSiFalta()) }
 }

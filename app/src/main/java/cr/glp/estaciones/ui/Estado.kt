@@ -6,12 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import cr.glp.estaciones.data.Cargador
+import cr.glp.estaciones.data.CargadorCercano
 import cr.glp.estaciones.data.Config
-import cr.glp.estaciones.data.DatosCargados
 import cr.glp.estaciones.data.Estacion
 import cr.glp.estaciones.data.EstacionCercana
 import cr.glp.estaciones.data.Fechas
-import cr.glp.estaciones.data.OrigenDatos
+import cr.glp.estaciones.data.Modo
 import cr.glp.estaciones.data.RepositorioDatos
 import cr.glp.estaciones.geo.Distancia
 import cr.glp.estaciones.geo.ResultadoUbicacion
@@ -40,50 +41,57 @@ data class EstadoUi(
     val cargando: Boolean = true,
     val errorFatal: String? = null,
 
+    /** Qué se está mostrando: GLP, gasolina o cargadores eléctricos. */
+    val modo: Modo = Modo.GLP,
+
     val estacionesVisibles: List<EstacionCercana> = emptyList(),
-    /** Cuántas estaciones hay dentro del radio, ANTES del filtro "solo GLP". */
+    val cargadoresVisibles: List<CargadorCercano> = emptyList(),
+
+    /** Cuántas estaciones de combustible hay dentro del radio. */
     val conteoEnRadio: Int = 0,
     val totalEstaciones: Int = 0,
     val totalGlp: Int = 0,
+    val totalCargadores: Int = 0,
 
     val origen: Origen? = null,
-    val radioKm: Int = Config.RADIO_DEFECTO_KM,
-    val soloGlp: Boolean = Config.SOLO_GLP_DEFECTO,
+    val radioKm: Int = Config.RADIO_DEFECTO_GLP,
     val seleccionadaId: String? = null,
 
     val buscandoUbicacion: Boolean = false,
-    val actualizando: Boolean = false,
 
-    /** Aviso persistente en pantalla (permiso negado, datos viejos, etc.). */
+    /** Aviso persistente en pantalla (permiso negado, etc.). */
     val aviso: String? = null,
     val avisoDetalle: String? = null,
 
-    val generadoEl: String? = null,
-    val origenDatos: OrigenDatos? = null,
-
-    /**
-     * La estación con GLP más cercana dentro del radio. Es la que va en la
-     * tarjeta destacada del panel asomado.
-     */
-    val destacada: EstacionCercana? = null,
-
-    /** La GLP más cercana que quedó FUERA del radio, para poder avisarlo. */
-    val masCercanaFuera: EstacionCercana? = null,
-
-    /** Texto del aviso cuando la app amplió el radio sola. */
+    /** Aviso cuando la app amplió el radio sola. */
     val avisoRadio: String? = null,
 
-    /** El mapa se movió lejos del punto de búsqueda: ofrecer buscar ahí. */
+    /** Fecha de los datos de Aresep, ya formateada ("30 nov 2026"). */
+    val generadoEl: String? = null,
+
+    /** La estación más cercana del modo actual (tarjeta destacada). */
+    val destacada: EstacionCercana? = null,
+
+    /** El cargador más cercano (tarjeta destacada en modo eléctrico). */
+    val destacadaCargador: CargadorCercano? = null,
+
+    /** El mapa se movió lejos del punto de búsqueda. */
     val centroLejos: Boolean = false,
-)
+) {
+    /** Cuántos elementos hay para mostrar en el modo actual. */
+    val cantidadVisible: Int
+        get() = if (modo == Modo.ELECTRICO) cargadoresVisibles.size else estacionesVisibles.size
+
+    val vacio: Boolean
+        get() = cantidadVisible == 0
+}
 
 /**
  * Cerebro de la pantalla.
  *
- * Reglas que respeta:
- *  · Los datos se cargan del teléfono (o del APK), nunca de Aresep.
- *  · Sin permiso de ubicación, se centra en San José y se avisa.
- *  · Si el GPS falla, se usan los últimos datos guardados y se avisa.
+ * Los datos vienen siempre del APK: no hay descargas ni botón de actualizar.
+ * Las tres vistas (GLP, gasolina, eléctrico) comparten el mismo origen de
+ * búsqueda, el mismo radio y la misma lógica de distancia.
  */
 class EstadoApp(app: Application) : AndroidViewModel(app) {
 
@@ -92,7 +100,10 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("glp_prefs", android.content.Context.MODE_PRIVATE)
 
     /** Todas las estaciones cargadas, sin filtrar. */
-    private var todas: List<Estacion> = emptyList()
+    private var estaciones: List<Estacion> = emptyList()
+
+    /** Todos los cargadores cargados, sin filtrar. */
+    private var cargadores: List<Cargador> = emptyList()
 
     /** Origen por GPS, para poder volver a él tras buscar en el mapa. */
     private var origenGps: Origen? = null
@@ -101,27 +112,22 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
     private var centroMapa: Pair<Double, Double>? = null
 
     /**
-     * Cuándo pedimos centrar el mapa.
-     *
-     * Mientras la animación corre, el mapa pasa por puntos lejanos y dispara
-     * eventos de scroll que parecerían "el chofer movió el mapa". Sin este
-     * freno, el botón "Buscar en esta zona" se quedaba encendido después de
-     * buscar, porque el primer fotograma de la animación está lejos del origen.
+     * Cuándo pedimos centrar el mapa. Mientras la animación corre, el mapa pasa
+     * por puntos lejanos y dispara eventos que parecerían "el chofer lo movió".
      */
     private var ultimoCentradoMs = 0L
 
-    private val soloGlpInicial: Boolean =
-        prefs.getBoolean(Config.PREF_SOLO_GLP, Config.SOLO_GLP_DEFECTO)
+    private val modoInicial: Modo =
+        Modo.entries.getOrElse(prefs.getInt(Config.PREF_MODO, Config.MODO_DEFECTO)) { Modo.GLP }
 
     var ui: EstadoUi by mutableStateOf(
         EstadoUi(
-            // El radio por defecto depende del filtro: en "Solo GLP" conviene
-            // arrancar cerca (10 km) y dejar que la app amplíe sola si no hay.
+            modo = modoInicial,
             radioKm = prefs.getInt(
                 Config.PREF_RADIO,
-                if (soloGlpInicial) Config.RADIO_DEFECTO_GLP else Config.RADIO_DEFECTO_TODAS,
+                if (modoInicial == Modo.GLP) Config.RADIO_DEFECTO_GLP
+                else Config.RADIO_DEFECTO_TODAS,
             ),
-            soloGlp = soloGlpInicial,
         ),
     )
         private set
@@ -133,19 +139,46 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
 
     // ── Arranque ────────────────────────────────────────────────────────────
 
-    /** Carga los datos y, si ya hay permiso, intenta ubicar. */
     fun iniciar() {
-        if (!ui.cargando) return // ya se inicializó
+        if (!ui.cargando) return
         viewModelScope.launch {
-            cargarDatosLocales()
+            // Al migrar desde una versión que descargaba datos hay que borrar el
+            // archivo viejo: si no, taparía el que viene dentro del APK.
+            repo.limpiarCacheAnterior()
+
+            val resEstaciones = runCatching { repo.cargarEstaciones() }
+            val resCargadores = runCatching { repo.cargarCargadores() }
+
+            resEstaciones.onSuccess { datos ->
+                estaciones = datos.estaciones
+                ui = ui.copy(
+                    totalEstaciones = estaciones.size,
+                    totalGlp = estaciones.count { it.glp },
+                    generadoEl = Fechas.desdeIso(datos.generadoEl),
+                )
+            }.onFailure { e ->
+                ui = ui.copy(
+                    cargando = false,
+                    errorFatal = e.message ?: "No se pudieron cargar las estaciones.",
+                )
+                return@launch
+            }
+
+            // Si faltan los cargadores la app igual sirve para combustibles.
+            resCargadores.onSuccess { datos ->
+                cargadores = datos.cargadores
+                ui = ui.copy(totalCargadores = cargadores.size)
+            }.onFailure {
+                cargadores = emptyList()
+            }
+
+            ui = ui.copy(cargando = false)
 
             if (Ubicacion.tienePermiso(getApplication())) {
                 pedirUbicacion()
             } else {
-                // La Activity va a pedir el permiso; Mientras, mostramos San José
-                // para que el mapa nunca esté vacío.
                 usarRespaldoSanJose(
-                    aviso = "Necesitamos tu ubicación para ordenar las estaciones.",
+                    aviso = "Necesitamos tu ubicación para ordenar los resultados.",
                     detalle = "Mientras tanto mostramos San José.",
                     silencioso = false,
                 )
@@ -153,69 +186,17 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun cargarDatosLocales() {
-        val resultado = runCatching { repo.cargar() }
-
-        resultado.fold(
-            onSuccess = { datos ->
-                aplicarDatos(datos)
-                ui = ui.copy(cargando = false)
-                recalcular()
-                // Si el chofer ya nos dio permiso antes, ubicamos de una vez.
-                if (Ubicacion.tienePermiso(getApplication()) && ui.origen?.tipo == TipoOrigen.RESPALDO) {
-                    pedirUbicacion()
-                }
-            },
-            onFailure = { e ->
-                ui = ui.copy(
-                    cargando = false,
-                    errorFatal = e.message ?: "No se pudieron cargar las estaciones.",
-                )
-            },
-        )
-    }
-
-    private fun aplicarDatos(datos: DatosCargados) {
-        todas = datos.archivo.estaciones
-
-        val dias = repo.diasDesdeActualizacion()
-        val generado = Fechas.desdeIso(datos.archivo.generadoEl)
-
-        ui = ui.copy(
-            totalEstaciones = todas.size,
-            totalGlp = todas.count { it.glp },
-            generadoEl = generado,
-            origenDatos = datos.origen,
-        )
-
-        // Aviso de datos viejos: el script se corre a mano cada ~6 meses,
-        // así que si pasó mucho tiempo conviene que el chofer lo sepa.
-        if (dias != null && dias > Config.DIAS_DATOS_VIEJOS && ui.aviso == null) {
-            ui = ui.copy(
-                aviso = "Los datos tienen $dias días.",
-                avisoDetalle = "Conviene actualizarlos desde el menú.",
-            )
-        }
-    }
-
     // ── Ubicación ───────────────────────────────────────────────────────────
 
-    /**
-     * Pide la ubicación. Primero centra con la última conocida (instantáneo),
-     * luego refina con un fix real.
-     */
     fun pedirUbicacion() {
         viewModelScope.launch {
             ui = ui.copy(buscandoUbicacion = true, aviso = null, avisoDetalle = null)
 
-            // Atajo: si el sistema tiene una posición reciente, la usamos ya.
             Ubicacion.ultimaConocida(getApplication())?.let { atajo ->
                 aplicarOrigen(Origen(atajo.lat, atajo.lng, TipoOrigen.GPS))
             }
 
-            val resultado = Ubicacion.obtener(getApplication())
-
-            when (resultado) {
+            when (val resultado = Ubicacion.obtener(getApplication())) {
                 is ResultadoUbicacion.Ok -> {
                     aplicarOrigen(Origen(resultado.lat, resultado.lng, TipoOrigen.GPS))
                     ui = ui.copy(buscandoUbicacion = false, aviso = null, avisoDetalle = null)
@@ -242,12 +223,8 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Lo llama la Activity cuando el chofer concede el permiso. */
-    fun alPermisoConcedido() {
-        pedirUbicacion()
-    }
+    fun alPermisoConcedido() = pedirUbicacion()
 
-    /** Lo llama la Activity cuando el chofer niega el permiso. */
     fun alPermisoNegado() {
         usarRespaldoSanJose(
             aviso = "No diste permiso de ubicación.",
@@ -257,12 +234,9 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
     }
 
     private fun usarRespaldoSanJose(aviso: String, detalle: String?, silencioso: Boolean) {
-        // No pisamos un origen GPS válido: el respaldo es último recurso.
         if (ui.origen?.tipo == TipoOrigen.GPS) return
         aplicarOrigen(Origen(Config.SAN_JOSE_LAT, Config.SAN_JOSE_LNG, TipoOrigen.RESPALDO))
-        if (!silencioso) {
-            ui = ui.copy(aviso = aviso, avisoDetalle = detalle)
-        }
+        if (!silencioso) ui = ui.copy(aviso = aviso, avisoDetalle = detalle)
     }
 
     private fun aplicarOrigen(origen: Origen) {
@@ -274,16 +248,23 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
 
     // ── Interacción ─────────────────────────────────────────────────────────
 
+    /** Cambia entre GLP, gasolina y eléctrico. */
+    fun cambiarModo(nuevo: Modo) {
+        if (ui.modo == nuevo) return
+        prefs.edit().putInt(Config.PREF_MODO, nuevo.ordinal).apply()
+        ui = ui.copy(modo = nuevo, seleccionadaId = null, avisoRadio = null)
+        recalcular()
+    }
+
     /** El chofer tocó un punto del mapa: buscar desde ahí. */
     fun buscarDesdeMapa(lat: Double, lng: Double) {
         aplicarOrigen(Origen(lat, lng, TipoOrigen.PUNTO_MAPA))
     }
 
-    /** Botón "volver a mi ubicación". */
     fun volverAMiUbicacion() {
         val gps = origenGps
         if (gps != null) {
-            ui = ui.copy(origen = gps, seleccionadaId = null)
+            ui = ui.copy(origen = gps, seleccionadaId = null, centroLejos = false, avisoRadio = null)
             recalcular()
             centrar(gps.lat, gps.lng, Config.ZOOM_INICIAL)
         } else {
@@ -294,9 +275,37 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
     fun cambiarRadio(km: Int) {
         if (ui.radioKm == km) return
         prefs.edit().putInt(Config.PREF_RADIO, km).apply()
-        // Al elegir radio a mano se descarta el aviso de ampliación anterior.
         ui = ui.copy(radioKm = km, seleccionadaId = null, avisoRadio = null)
         recalcular()
+    }
+
+    /** Tocar una tarjeta o un marcador. Sirve para estaciones y para cargadores. */
+    fun seleccionar(id: String) {
+        val origen = ui.origen ?: return
+        ui = ui.copy(seleccionadaId = id)
+
+        if (ui.modo == Modo.ELECTRICO) {
+            val c = cargadores.firstOrNull { it.id == id } ?: return
+            centrar(c.lat, c.lng, Config.ZOOM_SELECCION)
+        } else {
+            val e = estaciones.firstOrNull { it.id == id } ?: return
+            centrar(e.lat, e.lng, Config.ZOOM_SELECCION)
+            // Si quedó fuera del radio, la agregamos para que el detalle la muestre.
+            if (ui.estacionesVisibles.none { it.estacion.id == id }) {
+                ui = ui.copy(
+                    estacionesVisibles = ui.estacionesVisibles +
+                        EstacionCercana(e, Distancia.km(origen.lat, origen.lng, e.lat, e.lng)),
+                )
+            }
+        }
+    }
+
+    fun cerrarDetalle() {
+        ui = ui.copy(seleccionadaId = null)
+    }
+
+    fun cerrarAviso() {
+        ui = ui.copy(aviso = null, avisoDetalle = null)
     }
 
     /**
@@ -305,178 +314,126 @@ class EstadoApp(app: Application) : AndroidViewModel(app) {
      */
     fun alMoverMapa(lat: Double, lng: Double) {
         centroMapa = lat to lng
-        // Ignorar los eventos provocados por nuestra propia animación de centrado.
         if (System.currentTimeMillis() - ultimoCentradoMs < 1200L) return
         val origen = ui.origen ?: return
         val lejos = Distancia.km(origen.lat, origen.lng, lat, lng) > Config.KM_PARA_BUSCAR_EN_ZONA
-        if (lejos != ui.centroLejos) {
-            ui = ui.copy(centroLejos = lejos)
-        }
+        if (lejos != ui.centroLejos) ui = ui.copy(centroLejos = lejos)
     }
 
-    /** Botón "Buscar en esta zona": busca desde donde quedó el centro del mapa. */
     fun buscarEnCentroMapa() {
         val centro = centroMapa ?: return
         buscarDesdeMapa(centro.first, centro.second)
     }
 
-    fun cambiarFiltro(soloGlp: Boolean) {
-        if (ui.soloGlp == soloGlp) return
-        prefs.edit().putBoolean(Config.PREF_SOLO_GLP, soloGlp).apply()
-        ui = ui.copy(soloGlp = soloGlp, seleccionadaId = null)
-        recalcular()
-    }
-
-    /** Tocar una tarjeta o un marcador. */
-    fun seleccionar(id: String) {
-        val cercana = todas.firstOrNull { it.id == id } ?: return
-        val origen = ui.origen
-        val distancia = if (origen != null) {
-            Distancia.km(origen.lat, origen.lng, cercana.lat, cercana.lng)
-        } else {
-            0.0
-        }
-        ui = ui.copy(seleccionadaId = id)
-        centrar(cercana.lat, cercana.lng, Config.ZOOM_SELECCION)
-        // Aseguramos que la estación seleccionada esté en la lista visible.
-        if (ui.estacionesVisibles.none { it.estacion.id == id }) {
-            ui = ui.copy(estacionesVisibles = ui.estacionesVisibles + EstacionCercana(cercana, distancia))
-        }
-    }
-
-    fun cerrarDetalle() {
-        ui = ui.copy(seleccionadaId = null)
-    }
-
-    /** Estación actualmente seleccionada, si sigue existiendo. */
-    fun estacionSeleccionada(): EstacionCercana? {
-        val id = ui.seleccionadaId ?: return null
-        return ui.estacionesVisibles.firstOrNull { it.estacion.id == id }
-    }
-
-    fun cerrarAviso() {
-        ui = ui.copy(aviso = null, avisoDetalle = null)
-    }
-
-    // ── Actualización manual ────────────────────────────────────────────────
-
-    fun actualizarDatos() {
-        if (ui.actualizando) return
-
-        if (!Config.urlConfigurada()) {
-            ui = ui.copy(
-                aviso = "Falta configurar la URL de los datos.",
-                avisoDetalle = "Editá Config.URL_DATOS en el código y volvé a compilar.",
-            )
-            return
-        }
-
-        viewModelScope.launch {
-            ui = ui.copy(actualizando = true, aviso = null, avisoDetalle = null)
-
-            repo.descargar(Config.URL_DATOS).fold(
-                onSuccess = { datos ->
-                    aplicarDatos(datos)
-                    ui = ui.copy(actualizando = false)
-                    recalcular()
-                    ui = ui.copy(
-                        aviso = "Datos actualizados.",
-                        avisoDetalle = "Ahora hay ${todas.size} estaciones.",
-                    )
-                },
-                onFailure = { e ->
-                    ui = ui.copy(
-                        actualizando = false,
-                        aviso = "No se pudieron actualizar los datos.",
-                        avisoDetalle = e.message ?: "Error desconocido. Seguimos con los datos que ya teníamos.",
-                    )
-                },
-            )
-        }
-    }
-
     // ── Cálculos ────────────────────────────────────────────────────────────
 
     /**
-     * Recalcula distancias, aplica radio y filtro, y ordena.
+     * Recalcula distancias, aplica radio y modo, y ordena.
      *
-     * Además resuelve dos cosas del modo "Solo GLP":
-     *  · la estación destacada (la GLP más cercana de la lista);
-     *  · la ampliación automática del radio cuando no hay ninguna GLP cerca.
-     *    Solo amplía por la escalera 10 → 25 → 50 km, nunca más allá, y avisa
-     *    con la distancia real de la más cercana para que el chofer decida.
+     * Si no hay nada dentro del radio, amplía por la escalera 10 → 25 → 50 km
+     * y avisa a qué distancia quedó lo más cercano. Vale para los tres modos.
      */
     private fun recalcular() {
         val origen = ui.origen
-        if (origen == null || todas.isEmpty()) {
+        if (origen == null) {
             ui = ui.copy(
                 estacionesVisibles = emptyList(),
+                cargadoresVisibles = emptyList(),
                 conteoEnRadio = 0,
                 destacada = null,
-                masCercanaFuera = null,
+                destacadaCargador = null,
             )
             return
         }
 
-        val conDistancia = todas
-            .map {
-                EstacionCercana(
-                    estacion = it,
-                    distanciaKm = Distancia.km(origen.lat, origen.lng, it.lat, it.lng),
-                )
-            }
+        if (ui.modo == Modo.ELECTRICO) recalcularCargadores(origen)
+        else recalcularEstaciones(origen)
+    }
+
+    private fun recalcularEstaciones(origen: Origen) {
+        val conDistancia = estaciones
+            .map { EstacionCercana(it, Distancia.km(origen.lat, origen.lng, it.lat, it.lng)) }
             .sortedBy { it.distanciaKm }
 
-        var radio = ui.radioKm
-        var avisoRadio = ui.avisoRadio
-        val glpMasCercana = conDistancia.firstOrNull { it.estacion.glp }
+        // En modo GLP solo compiten las que venden GLP; en gasolina, todas
+        // (todas las del registro venden combustible).
+        val enModo = if (ui.modo == Modo.GLP) conDistancia.filter { it.estacion.glp } else conDistancia
 
-        if (ui.soloGlp) {
-            val hayGlpEnRadio = glpMasCercana != null && glpMasCercana.distanciaKm <= radio
-            if (!hayGlpEnRadio) {
-                if (glpMasCercana == null) {
-                    avisoRadio = "No hay estaciones con GLP registradas en el país."
-                } else {
-                    // Primer escalón de la lista que ya la contenga.
-                    val ampliado = Config.RADIOS_AMPLIACION.firstOrNull {
-                        it > radio && it >= glpMasCercana.distanciaKm
-                    }
-                    avisoRadio = if (ampliado != null) {
-                        radio = ampliado
-                        "La más cercana con GLP está a ${
-                            Distancia.formatearAprox(glpMasCercana.distanciaKm)
-                        }. Ampliamos a $ampliado km."
-                    } else {
-                        "La más cercana con GLP está a ${
-                            Distancia.formatearAprox(glpMasCercana.distanciaKm)
-                        }, más lejos de 50 km."
-                    }
-                }
-            } else if (avisoRadio != null) {
-                // Ya hay GLP dentro del radio elegido: el aviso de ampliación sobra.
-                avisoRadio = null
-            }
-        } else {
-            avisoRadio = null
-        }
+        val (radio, avisoRadio) = radioAjustado(
+            radioActual = ui.radioKm,
+            hayEnRadio = { r -> enModo.any { it.distanciaKm <= r } },
+            masCercano = enModo.firstOrNull()?.distanciaKm,
+            queEs = if (ui.modo == Modo.GLP) "con GLP" else "con gasolina",
+        )
 
-        val enRadio = conDistancia.filter { it.distanciaKm <= radio }
-        val visibles = if (ui.soloGlp) enRadio.filter { it.estacion.glp } else enRadio
-
-        // La destacada siempre es una con GLP si hay alguna; si el filtro es
-        // "Todas" y no hubiera GLP, cae en la primera de la lista.
-        val destacada = visibles.firstOrNull { it.estacion.glp } ?: visibles.firstOrNull()
+        val visibles = enModo.filter { it.distanciaKm <= radio }
 
         ui = ui.copy(
             radioKm = radio,
-            estacionesVisibles = visibles,
-            conteoEnRadio = enRadio.size,
-            destacada = destacada,
             avisoRadio = avisoRadio,
-            masCercanaFuera = conDistancia.firstOrNull {
-                it.estacion.glp && it.distanciaKm > radio
-            },
+            estacionesVisibles = visibles,
+            cargadoresVisibles = emptyList(),
+            conteoEnRadio = conDistancia.count { it.distanciaKm <= radio },
+            destacada = visibles.firstOrNull(),
+            destacadaCargador = null,
         )
+    }
+
+    private fun recalcularCargadores(origen: Origen) {
+        val conDistancia = cargadores
+            .map { CargadorCercano(it, Distancia.km(origen.lat, origen.lng, it.lat, it.lng)) }
+            .sortedBy { it.distanciaKm }
+
+        val (radio, avisoRadio) = radioAjustado(
+            radioActual = ui.radioKm,
+            hayEnRadio = { r -> conDistancia.any { it.distanciaKm <= r } },
+            masCercano = conDistancia.firstOrNull()?.distanciaKm,
+            queEs = "cargador",
+        )
+
+        val visibles = conDistancia.filter { it.distanciaKm <= radio }
+
+        ui = ui.copy(
+            radioKm = radio,
+            avisoRadio = avisoRadio,
+            cargadoresVisibles = visibles,
+            estacionesVisibles = emptyList(),
+            conteoEnRadio = visibles.size,
+            destacada = null,
+            destacadaCargador = visibles.firstOrNull(),
+        )
+    }
+
+    /**
+     * Decide el radio definitivo y el aviso.
+     *
+     * Si ya hay algo dentro del radio elegido, no toca nada. Si no hay nada,
+     * sube al primer escalón de [Config.RADIOS_AMPLIACION] que contenga lo más
+     * cercano, y explica a qué distancia quedó.
+     */
+    private fun radioAjustado(
+        radioActual: Int,
+        hayEnRadio: (Int) -> Boolean,
+        masCercano: Double?,
+        queEs: String,
+    ): Pair<Int, String?> {
+        if (hayEnRadio(radioActual)) return radioActual to null
+
+        if (masCercano == null) return radioActual to "No hay $queEs registrado en el país."
+
+        val ampliado = Config.RADIOS_AMPLIACION.firstOrNull {
+            it > radioActual && it >= masCercano
+        }
+
+        return if (ampliado != null) {
+            ampliado to "Lo más cercano $queEs está a ${
+                Distancia.formatearAprox(masCercano)
+            }. Ampliamos a $ampliado km."
+        } else {
+            radioActual to "Lo más cercano $queEs está a ${
+                Distancia.formatearAprox(masCercano)
+            }, más lejos de 50 km."
+        }
     }
 
     private fun centrar(lat: Double, lng: Double, zoom: Double) {

@@ -1,11 +1,11 @@
 package cr.glp.estaciones.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,7 +32,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,11 +66,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cr.glp.estaciones.R
+import cr.glp.estaciones.data.Cargador
+import cr.glp.estaciones.data.CargadorCercano
 import cr.glp.estaciones.data.Config
 import cr.glp.estaciones.data.EstacionCercana
 import cr.glp.estaciones.data.Fechas
+import cr.glp.estaciones.data.Modo
 import cr.glp.estaciones.geo.DeepLinks
 import cr.glp.estaciones.geo.Distancia
 
@@ -83,17 +84,16 @@ data class Acciones(
     val alSeleccionar: (String) -> Unit,
     val alCerrarDetalle: () -> Unit,
     val alCambiarRadio: (Int) -> Unit,
-    val alCambiarFiltro: (Boolean) -> Unit,
+    val alCambiarModo: (Modo) -> Unit,
     val alTocarMapa: (Double, Double) -> Unit,
     val alMoverMapa: (Double, Double) -> Unit,
     val alVolverAUbicacion: () -> Unit,
     val alReintentarUbicacion: () -> Unit,
     val alBuscarEnZona: () -> Unit,
     val alCerrarAviso: () -> Unit,
-    val alActualizarDatos: () -> Unit,
     /**
-     * Fase 2: confirmar / reportar una estación. Todavía no hace nada; está
-     * aquí para que la UI tenga el hueco reservado y no haya que rediseñar.
+     * Fase 2: confirmar / reportar. Todavía no hace nada; está aquí para que la
+     * UI tenga el hueco reservado y no haya que rediseñar.
      */
     val alConfirmar: (String) -> Unit = {},
 )
@@ -109,9 +109,13 @@ fun PantallaGlp(
         return
     }
 
-    val seleccionada = estado.estacionesVisibles.firstOrNull {
+    val estacionSel = estado.estacionesVisibles.firstOrNull {
         it.estacion.id == estado.seleccionadaId
     }
+    val cargadorSel = estado.cargadoresVisibles.firstOrNull {
+        it.cargador.id == estado.seleccionadaId
+    }
+    val esElectrico = estado.modo == Modo.ELECTRICO
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val alturaMaxima = maxHeight
@@ -123,6 +127,7 @@ fun PantallaGlp(
 
         MapaEstaciones(
             estaciones = estado.estacionesVisibles,
+            cargadores = estado.cargadoresVisibles,
             origen = estado.origen,
             seleccionadaId = estado.seleccionadaId,
             peticion = peticionCentrado,
@@ -136,19 +141,29 @@ fun PantallaGlp(
         // ── Degradado superior: que la hora y los íconos se lean sobre el mapa ──
         ScrimSuperior()
 
-        // ── Atribución del mapa (la piden OpenStreetMap y CARTO) ──
-        Text(
-            text = "© OpenStreetMap",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF334155),
+        // ── Atribución exigida por las fuentes de datos ──
+        AtribucionDatos(
+            esElectrico = esElectrico,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(start = 12.dp, top = 10.dp)
-                .background(color = Color(0xCCFFFFFF), shape = RoundedCornerShape(6.dp))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(start = 12.dp, top = 10.dp),
         )
 
+        // ── Aviso: buscando desde un punto del mapa ──
+        if (estado.origen?.tipo == TipoOrigen.PUNTO_MAPA) {
+            Text(
+                text = "Buscando desde un punto del mapa",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF334155),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(start = 12.dp, top = 38.dp)
+                    .background(color = Color(0xCCFFFFFF), shape = RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
 
         // ── Botones flotantes sobre el mapa ──
         Column(
@@ -158,7 +173,6 @@ fun PantallaGlp(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Solo aparece si el chofer movió el mapa a otra zona.
             if (estado.centroLejos) {
                 Button(
                     onClick = acciones.alBuscarEnZona,
@@ -196,10 +210,16 @@ fun PantallaGlp(
                 .fillMaxWidth()
                 .onSizeChanged { altoApilado = with(densidad) { it.height.toDp() } },
         ) {
-            if (seleccionada != null) {
-                TarjetaDetalle(
-                    cercana = seleccionada,
+            if (estacionSel != null) {
+                TarjetaDetalleEstacion(
+                    cercana = estacionSel,
                     fechaDatos = estado.generadoEl,
+                    alCerrar = acciones.alCerrarDetalle,
+                )
+            }
+            if (cargadorSel != null) {
+                TarjetaDetalleCargador(
+                    cercano = cargadorSel,
                     alCerrar = acciones.alCerrarDetalle,
                 )
             }
@@ -217,7 +237,6 @@ fun PantallaGlp(
                     }
                 },
                 alSoltar = {
-                    // Encaja en el anclaje más cercano.
                     val destinos = listOf(
                         EstadoHoja.ASOMADA to FRACCION_ASOMADA,
                         EstadoHoja.MEDIA to FRACCION_MEDIA,
@@ -236,7 +255,6 @@ fun PantallaGlp(
     }
 }
 
-// Fracciones de la hoja inferior, relativas a la altura de la pantalla.
 private const val FRACCION_ASOMADA = 0.34f
 private const val FRACCION_MEDIA = 0.58f
 private const val FRACCION_EXPANDIDA = 0.92f
@@ -258,6 +276,35 @@ private fun ScrimSuperior() {
                 ),
             ),
     )
+}
+
+/**
+ * Crédito de las fuentes. Los términos de Open Charge Map exigen que la
+ * atribución y la licencia se vean en pantalla, no escondidas en un menú.
+ */
+@Composable
+private fun AtribucionDatos(esElectrico: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(
+            text = "© OpenStreetMap",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFF334155),
+            modifier = Modifier
+                .background(color = Color(0xCCFFFFFF), shape = RoundedCornerShape(6.dp))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+        if (esElectrico) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "© Open Charge Map · CC BY 4.0",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color(0xFF334155),
+                modifier = Modifier
+                    .background(color = Color(0xCCFFFFFF), shape = RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+    }
 }
 
 // ── Hoja inferior ───────────────────────────────────────────────────────────
@@ -282,7 +329,6 @@ private fun HojaInferior(
         shadowElevation = 14.dp,
     ) {
         Column(Modifier.fillMaxSize()) {
-            // Asa: arrastrar o tocar para cambiar de estado.
             val arrastre = rememberDraggableState { delta -> alArrastrar(delta) }
             Box(
                 modifier = Modifier
@@ -316,37 +362,17 @@ private fun HojaInferior(
 }
 
 /**
- * Estado "asomado": solo la estación con GLP más cercana y su botón de Waze.
+ * Estado "asomado": solo lo más cercano del modo actual y su botón de Waze.
  * La idea es llegar a navegar en dos toques: abrir la app y tocar Waze.
  */
 @Composable
 private fun ContenidoAsomado(estado: EstadoUi, acciones: Acciones) {
-    val cercana = estado.destacada
-
     Column(
         Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
-        if (estado.origen?.tipo == TipoOrigen.PUNTO_MAPA) {
-            // En el estado asomado no se ve el subtítulo del panel, así que la
-            // aclaración va acá arriba: abajo de la tarjeta quedaba recortada.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Desde el punto que tocaste",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton(
-                    onClick = acciones.alVolverAUbicacion,
-                    modifier = Modifier.heightIn(min = 40.dp),
-                ) {
-                    Text("Mi ubicación", style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        }
-
         if (estado.avisoRadio != null) {
             Text(
                 text = estado.avisoRadio,
@@ -358,33 +384,43 @@ private fun ContenidoAsomado(estado: EstadoUi, acciones: Acciones) {
             Spacer(Modifier.height(6.dp))
         }
 
-        if (cercana == null) {
-            Text(
-                text = "No hay estaciones para mostrar.",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Tocá el mapa en otra zona o cambiá el filtro.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            return@Column
+        val cercano: Any? = if (estado.modo == Modo.ELECTRICO) {
+            estado.destacadaCargador
+        } else {
+            estado.destacada
         }
 
-        TarjetaDestacada(
-            cercana = cercana,
-            fechaDatos = estado.generadoEl,
-            alTocar = { acciones.alSeleccionar(cercana.estacion.id) },
-        )
+        when (cercano) {
+            null -> {
+                Text(
+                    text = "No hay nada para mostrar.",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Tocá el mapa en otra zona o ampliá el radio.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
+            is CargadorCercano -> TarjetaDestacadaCargador(
+                cercano = cercano,
+                alTocar = { acciones.alSeleccionar(cercano.cargador.id) },
+            )
 
+            is EstacionCercana -> TarjetaDestacadaEstacion(
+                cercana = cercano,
+                fechaDatos = estado.generadoEl,
+                alTocar = { acciones.alSeleccionar(cercano.estacion.id) },
+            )
+        }
     }
 }
 
-/** Tarjeta grande de la estación más cercana con GLP, con Waze a lo ancho. */
+/** Tarjeta grande del resultado más cercano, con Waze a lo ancho. */
 @Composable
-private fun TarjetaDestacada(
+private fun TarjetaDestacadaEstacion(
     cercana: EstacionCercana,
     fechaDatos: String?,
     alTocar: () -> Unit,
@@ -418,12 +454,11 @@ private fun TarjetaDestacada(
                     )
                 }
                 Spacer(Modifier.width(10.dp))
-                PastillaDistancia(cercana.distanciaKm, esGlp = true)
+                PastillaDistancia(cercana.distanciaKm, color = MaterialTheme.colorScheme.primary)
             }
 
             Spacer(Modifier.height(10.dp))
 
-            // Waze a lo ancho: es el botón que el chofer va a tocar.
             Button(
                 onClick = { DeepLinks.abrirWaze(ctx, estacion.lat, estacion.lng) },
                 modifier = Modifier
@@ -436,18 +471,82 @@ private fun TarjetaDestacada(
 
             Spacer(Modifier.height(6.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BotonNavegacion(
-                    texto = "Google Maps",
-                    modifier = Modifier.weight(1f),
-                    relleno = false,
-                ) {
-                    DeepLinks.abrirGoogleMaps(ctx, estacion.lat, estacion.lng)
-                }
+            Button(
+                onClick = { DeepLinks.abrirGoogleMaps(ctx, estacion.lat, estacion.lng) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("Google Maps", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
 
             Spacer(Modifier.height(6.dp))
             LineaConfianza(fechaDatos)
+        }
+    }
+}
+
+/** Tarjeta destacada de un punto de carga. */
+@Composable
+private fun TarjetaDestacadaCargador(cercano: CargadorCercano, alTocar: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = cercano.cargador
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = alTocar),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = c.nombre,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = c.ubicacionLegible,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                PastillaDistancia(cercano.distanciaKm, color = CelesteElectrico)
+            }
+
+            if (c.resumenConectores.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = c.resumenConectores,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BotonNavegacion("Waze", Modifier.weight(1f), relleno = true) {
+                    DeepLinks.abrirWaze(ctx, c.lat, c.lng)
+                }
+                BotonNavegacion("Google Maps", Modifier.weight(1f), relleno = false) {
+                    DeepLinks.abrirGoogleMaps(ctx, c.lat, c.lng)
+                }
+            }
         }
     }
 }
@@ -458,40 +557,17 @@ private fun TarjetaDestacada(
 private fun ContenidoLista(estado: EstadoUi, acciones: Acciones) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(textoConteo(estado), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        textoSubtitulo(estado),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = acciones.alActualizarDatos, modifier = Modifier.size(48.dp)) {
-                    if (estado.actualizando) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Actualizar datos")
-                    }
-                }
-            }
+            Text(textoConteo(estado), style = MaterialTheme.typography.titleMedium)
+            Text(
+                textoSubtitulo(estado),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             Spacer(Modifier.height(8.dp))
+            SelectorModo(estado, acciones)
+            Spacer(Modifier.height(6.dp))
             SelectorRadio(estado, acciones)
-            Spacer(Modifier.height(8.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = estado.soloGlp,
-                    onClick = { acciones.alCambiarFiltro(true) },
-                    label = { Text("Solo GLP") },
-                )
-                FilterChip(
-                    selected = !estado.soloGlp,
-                    onClick = { acciones.alCambiarFiltro(false) },
-                    label = { Text("Todas") },
-                )
-            }
 
             if (estado.avisoRadio != null) {
                 Spacer(Modifier.height(8.dp))
@@ -507,7 +583,7 @@ private fun ContenidoLista(estado: EstadoUi, acciones: Acciones) {
                 Banner(estado, acciones)
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = "Distancias ${Config.LEYENDA_DISTANCIA}.",
                 style = MaterialTheme.typography.labelSmall,
@@ -516,8 +592,25 @@ private fun ContenidoLista(estado: EstadoUi, acciones: Acciones) {
             Spacer(Modifier.height(8.dp))
         }
 
-        if (estado.estacionesVisibles.isEmpty()) {
+        if (estado.vacio) {
             SinResultados(estado, acciones)
+        } else if (estado.modo == Modo.ELECTRICO) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.navigationBars),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(items = estado.cargadoresVisibles, key = { it.cargador.id }) { cercano ->
+                    TarjetaCargador(
+                        cercano = cercano,
+                        seleccionado = estado.seleccionadaId == cercano.cargador.id,
+                        alSeleccionar = { acciones.alSeleccionar(cercano.cargador.id) },
+                        alConfirmar = { acciones.alConfirmar(cercano.cargador.id) },
+                    )
+                }
+            }
         } else {
             LazyColumn(
                 modifier = Modifier
@@ -537,6 +630,28 @@ private fun ContenidoLista(estado: EstadoUi, acciones: Acciones) {
                 }
             }
         }
+    }
+}
+
+/** Los tres modos, excluyentes entre sí. */
+@Composable
+private fun SelectorModo(estado: EstadoUi, acciones: Acciones) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = estado.modo == Modo.GLP,
+            onClick = { acciones.alCambiarModo(Modo.GLP) },
+            label = { Text("Solo GLP") },
+        )
+        FilterChip(
+            selected = estado.modo == Modo.GASOLINA,
+            onClick = { acciones.alCambiarModo(Modo.GASOLINA) },
+            label = { Text("Gasolina") },
+        )
+        FilterChip(
+            selected = estado.modo == Modo.ELECTRICO,
+            onClick = { acciones.alCambiarModo(Modo.ELECTRICO) },
+            label = { Text("Eléctrico") },
+        )
     }
 }
 
@@ -567,7 +682,6 @@ private fun SelectorRadio(estado: EstadoUi, acciones: Acciones) {
             }
         }
 
-        // Sombra suave en el borde derecho, solo mientras queden chips por ver.
         if (quedanMas) {
             Box(
                 Modifier
@@ -587,7 +701,7 @@ private fun SelectorRadio(estado: EstadoUi, acciones: Acciones) {
     }
 }
 
-// ── Tarjeta de la lista ─────────────────────────────────────────────────────
+// ── Tarjetas de la lista ────────────────────────────────────────────────────
 
 @Composable
 private fun TarjetaEstacion(
@@ -622,7 +736,6 @@ private fun TarjetaEstacion(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    // Confianza del dato: de dónde sale y de cuándo es.
                     LineaConfianza(fechaDatos)
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -644,16 +757,21 @@ private fun TarjetaEstacion(
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                PastillaDistancia(cercana.distanciaKm, esGlp = estacion.glp)
+                PastillaDistancia(
+                    cercana.distanciaKm,
+                    color = if (estacion.glp) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color(0xFF64748B)
+                    },
+                )
             }
 
             if (!estacion.glp) {
                 Spacer(Modifier.height(6.dp))
-                EtiquetaSoloGasolina()
+                EtiquetaSimple("Solo gasolina", Color(0xFF64748B))
             }
 
-            // Aviso de incumplimiento: el campo no es constante en los datos,
-            // una estación sí trae una falta registrada.
             val incumple = estacion.incumplimiento != null &&
                 estacion.incumplimiento != "CUMPLE" &&
                 estacion.incumplimiento.isNotBlank()
@@ -686,22 +804,127 @@ private fun TarjetaEstacion(
                 }
             }
 
-            // Hueco reservado para la fase 2 (confirmaciones de choferes).
             SlotConfirmar(alConfirmar)
         }
     }
+}
+
+/** Tarjeta de un punto de carga eléctrico. */
+@Composable
+private fun TarjetaCargador(
+    cercano: CargadorCercano,
+    seleccionado: Boolean,
+    alSeleccionar: () -> Unit,
+    alConfirmar: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val c = cercano.cargador
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = alSeleccionar),
+        colors = CardDefaults.cardColors(
+            containerColor = if (seleccionado) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = c.nombre,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = listaFuenteCargador(c),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = c.ubicacionLegible,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (c.zona.isNotEmpty()) {
+                        Text(
+                            text = c.zona,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                PastillaDistancia(cercano.distanciaKm, color = CelesteElectrico)
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (c.esRapido) EtiquetaSimple("Carga rápida", CelesteElectrico)
+                c.acceso?.let { acceso ->
+                    if (acceso != "Público") EtiquetaSimple(acceso, Color(0xFFB45309))
+                }
+                if (!c.esOperativo) EtiquetaSimple(c.estado ?: "No operativo", Color(0xFF64748B))
+            }
+
+            if (c.resumenConectores.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = c.resumenConectores,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BotonNavegacion("Waze", Modifier.weight(1f), relleno = true) {
+                    DeepLinks.abrirWaze(ctx, c.lat, c.lng)
+                }
+                BotonNavegacion("Google Maps", Modifier.weight(1f), relleno = false) {
+                    DeepLinks.abrirGoogleMaps(ctx, c.lat, c.lng)
+                }
+            }
+
+            SlotConfirmar(alConfirmar)
+        }
+    }
+}
+
+/** Línea chica con la fuente del dato del cargador. */
+private fun listaFuenteCargador(c: Cargador): String {
+    val partes = mutableListOf("Dato de Open Charge Map")
+    c.operador?.let { partes += it }
+    Fechas.desdeIso(c.verificado)?.let { partes += "verificado $it" }
+    return partes.joinToString(" · ")
 }
 
 /**
  * Espacio reservado para la fase 2: "Confirmar / Reportar".
  *
  * Todavía no se dibuja nada a propósito: un botón que no hace nada confunde
- * más de lo que ayuda. Cuando exista el backend, se reemplaza el cuerpo de
- * esta función y la tarjeta ya tiene su lugar ganado.
+ * más de lo que ayuda. Cuando exista el backend se reemplaza el cuerpo.
  */
 @Composable
 private fun SlotConfirmar(alConfirmar: () -> Unit) {
-    // TODO(fase 2): botón "¿Sigue despachando GLP?" con fecha de última confirmación.
+    // TODO(fase 2): botón "¿Sigue despachando?" con fecha de última confirmación.
     @Suppress("UNUSED_EXPRESSION")
     alConfirmar
 }
@@ -721,7 +944,7 @@ private fun LineaConfianza(fechaDatos: String?) {
 // ── Detalle flotante ────────────────────────────────────────────────────────
 
 @Composable
-private fun TarjetaDetalle(
+private fun TarjetaDetalleEstacion(
     cercana: EstacionCercana,
     fechaDatos: String?,
     alCerrar: () -> Unit,
@@ -768,7 +991,6 @@ private fun TarjetaDetalle(
 
             Spacer(Modifier.height(8.dp))
 
-            // Aviso honesto: el dato dice que vende GLP, no que haya hoy.
             Row(verticalAlignment = Alignment.Top) {
                 Icon(
                     Icons.Filled.Info,
@@ -803,18 +1025,94 @@ private fun TarjetaDetalle(
     }
 }
 
+@Composable
+private fun TarjetaDetalleCargador(cercano: CargadorCercano, alCerrar: () -> Unit) {
+    val ctx = LocalContext.current
+    val c = cercano.cargador
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp,
+        shadowElevation = 14.dp,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(c.nombre, style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = listaFuenteCargador(c),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "${
+                            Distancia.formatearAprox(cercano.distanciaKm)
+                        } · ${c.ubicacionLegible}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = alCerrar, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = "Cerrar")
+                }
+            }
+
+            if (c.conectores.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                for (conector in c.conectores.take(4)) {
+                    Text(
+                        text = "• ${conector.etiqueta} (x${conector.cantidad})",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "El dato viene de colaboradores de Open Charge Map: " +
+                        "no confirma que el cargador esté libre ni funcionando hoy.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BotonNavegacion("Waze", Modifier.weight(1f), relleno = true, alto = 52.dp) {
+                    DeepLinks.abrirWaze(ctx, c.lat, c.lng)
+                }
+                BotonNavegacion("Google Maps", Modifier.weight(1f), relleno = false, alto = 52.dp) {
+                    DeepLinks.abrirGoogleMaps(ctx, c.lat, c.lng)
+                }
+            }
+        }
+    }
+}
+
 // ── Piezas pequeñas ─────────────────────────────────────────────────────────
 
-/**
- * Insignia de distancia.
- *
- * Verde SOLO si la estación vende GLP: el verde no debe significar dos cosas.
- * Para "solo gasolina" va en gris neutro.
- */
+/** Celeste de los puntos de carga. El mismo que usa el mapa. */
+private val CelesteElectrico = Color(0xFF0E7490)
+
 @Composable
-private fun PastillaDistancia(distanciaKm: Double, esGlp: Boolean) {
-    val fondo = if (esGlp) MaterialTheme.colorScheme.primary else Color(0xFF64748B)
-    Surface(shape = RoundedCornerShape(12.dp), color = fondo) {
+private fun PastillaDistancia(distanciaKm: Double, color: Color) {
+    Surface(shape = RoundedCornerShape(12.dp), color = color) {
         Text(
             text = Distancia.formatearAprox(distanciaKm),
             style = MaterialTheme.typography.titleSmall,
@@ -826,10 +1124,10 @@ private fun PastillaDistancia(distanciaKm: Double, esGlp: Boolean) {
 }
 
 @Composable
-private fun EtiquetaSoloGasolina() {
-    Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFF64748B)) {
+private fun EtiquetaSimple(texto: String, color: Color) {
+    Surface(shape = RoundedCornerShape(8.dp), color = color) {
         Text(
-            text = "Solo gasolina",
+            text = texto,
             style = MaterialTheme.typography.labelMedium,
             color = Color.White,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -862,7 +1160,6 @@ private fun BotonNavegacion(
         Text(texto, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
-
 
 @Composable
 private fun Banner(estado: EstadoUi, acciones: Acciones) {
@@ -913,7 +1210,7 @@ private fun SinResultados(estado: EstadoUi, acciones: Acciones) {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = if (estado.cargando) "Cargando estaciones…" else "Ninguna estación en este radio",
+            text = if (estado.cargando) "Cargando…" else "Nada en este radio",
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
@@ -933,12 +1230,6 @@ private fun SinResultados(estado: EstadoUi, acciones: Acciones) {
                         onClick = { acciones.alCambiarRadio(siguiente) },
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text("Ampliar a $siguiente km") }
-                }
-                if (estado.soloGlp) {
-                    Button(
-                        onClick = { acciones.alCambiarFiltro(false) },
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text("Ver todas") }
                 }
             }
         }
@@ -962,7 +1253,7 @@ private fun PantallaErrorFatal(mensaje: String, alReintentar: () -> Unit) {
                 modifier = Modifier.size(48.dp),
             )
             Spacer(Modifier.height(16.dp))
-            Text("No se pudieron cargar las estaciones", style = MaterialTheme.typography.titleLarge)
+            Text("No se pudieron cargar los datos", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(10.dp))
             Text(
                 mensaje,
@@ -981,19 +1272,26 @@ private fun PantallaErrorFatal(mensaje: String, alReintentar: () -> Unit) {
 // ── Textos ──────────────────────────────────────────────────────────────────
 
 private fun textoConteo(estado: EstadoUi): String {
-    val n = estado.estacionesVisibles.size
+    val n = estado.cantidadVisible
+    val singular = if (estado.modo == Modo.ELECTRICO) "cargador" else "estación"
+    val plural = if (estado.modo == Modo.ELECTRICO) "cargadores" else "estaciones"
     return when {
-        n == 0 -> "Sin estaciones"
-        n == 1 -> "1 estación"
-        else -> "$n estaciones"
+        n == 0 -> "Sin resultados"
+        n == 1 -> "1 $singular"
+        else -> "$n $plural"
     }
 }
 
 private fun textoSubtitulo(estado: EstadoUi): String {
-    val partes = mutableListOf<String>()
-    partes += if (estado.soloGlp) "con GLP en ${estado.radioKm} km" else "en ${estado.radioKm} km"
-    // Si el chofer tocó el mapa, las distancias no salen de su ubicación:
-    // hay que decirlo justo donde están los números que se miden desde ahí.
+    val que = when (estado.modo) {
+        Modo.GLP -> "con GLP"
+        Modo.GASOLINA -> "con gasolina"
+        Modo.ELECTRICO -> "cargadores"
+    }
+    val partes = mutableListOf("$que en ${estado.radioKm} km")
+    if (estado.modo != Modo.ELECTRICO) {
+        estado.generadoEl?.let { partes += "datos de $it" }
+    }
     if (estado.origen?.tipo == TipoOrigen.PUNTO_MAPA) {
         partes += "desde el punto que tocaste"
     }
@@ -1005,9 +1303,8 @@ private fun textoAyudaVacio(estado: EstadoUi): String = when {
         "No tenemos tu ubicación, así que buscamos desde San José. " +
             "Activá la ubicación para ver lo que está cerca de vos."
 
-    estado.soloGlp && estado.conteoEnRadio > 0 ->
-        "Hay ${estado.conteoEnRadio} estación(es) en ${estado.radioKm} km, " +
-            "pero ninguna reporta venta de GLP. Probá con \"Ver todas\"."
+    estado.modo == Modo.ELECTRICO && estado.totalCargadores == 0 ->
+        "Esta versión de la app no trae los cargadores eléctricos."
 
     else ->
         "Probá ampliando el radio de búsqueda o tocando otro punto del mapa."

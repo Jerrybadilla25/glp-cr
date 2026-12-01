@@ -16,6 +16,8 @@ captures/
 *.dex
 
 # ── Credenciales git: NUNCA subir esto ──
+.ocm-key
+
 .git-token
 .git-token-store
 .git-credentials

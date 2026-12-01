@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import cr.glp.estaciones.data.CargadorCercano
 import cr.glp.estaciones.data.Config
 import cr.glp.estaciones.data.EstacionCercana
 import cr.glp.estaciones.geo.Distancia
@@ -37,29 +38,42 @@ private const val UMBRAL_AGRUPAR = 26
 /** Lado de la celda de agrupación, en dp. */
 private const val CELDA_DP = 110
 
+/** Qué representa un marcador en el mapa. */
+private enum class Clase {
+    /** Estación que vende GLP. */
+    GLP,
+
+    /** Estación de solo gasolina. */
+    GASOLINA,
+
+    /** Punto de carga eléctrico. */
+    ELECTRICO,
+}
 
 /**
- * Mapa con las estaciones y el punto de origen.
+ * Mapa con los resultados del modo actual.
  *
  * Marcadores:
- *  · Con GLP → píldora verde con un gotón y la distancia en corto.
- *  · Sin GLP → punto gris chico, sin texto. Solo se dibujan en modo "Todas".
- *  · Grupos  → círculo neutro con el número; aro verde si contiene alguna GLP.
+ *  · GLP        → píldora verde con gotón y la distancia ("~1.3 km").
+ *  · Gasolina   → punto gris chico, sin texto.
+ *  · Eléctrico  → píldora celeste con un rayo y la distancia.
+ *  · Grupos     → círculo neutro con el número, y un aro del color del tipo
+ *                 que contiene, para no perder de vista qué hay adentro.
  *
  * Se dibuja sobre el canvas con un Overlay propio en vez de usar `Marker` de
- * osmdroid: el constructor de `Marker` arrastra la maquinaria de ventanas
- * emergentes (InfoWindow) que reventaba en ejecución, y aquí no hacen falta
- * globitos porque la app abre su propia tarjeta.
+ * osmdroid: su constructor arrastra la maquinaria de ventanas emergentes
+ * (InfoWindow) que reventaba en ejecución, y aquí no hacen falta globitos.
  */
 @Composable
 fun MapaEstaciones(
     estaciones: List<EstacionCercana>,
+    cargadores: List<CargadorCercano>,
     origen: Origen?,
     seleccionadaId: String?,
     peticion: PeticionCentrado?,
     /**
      * Altura de la hoja inferior. El mapa se centra en el área VISIBLE, no en
-     * el centro geométrico de la pantalla; si no, al tocar una estación el
+     * el centro geométrico de la pantalla; si no, al tocar un resultado el
      * marcador queda escondido detrás de la hoja.
      */
     alturaCubierta: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
@@ -89,8 +103,8 @@ fun MapaEstaciones(
             }
 
             MapView(contexto).apply {
-                // El mapa siempre igual, en los dos temas: teselas claras de OSM.
-                // Lo que cambia con el tema del teléfono es la interfaz, no el mapa.
+                // Siempre las teselas claras de OpenStreetMap: lo que cambia con
+                // el tema del teléfono es la interfaz, no el mapa.
                 setTileSource(TileSourceFactory.MAPNIK)
                 setMultiTouchControls(true)
                 zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -119,14 +133,12 @@ fun MapaEstaciones(
                 // (para el botón "Buscar en esta zona").
                 addMapListener(object : MapListener {
                     override fun onScroll(event: ScrollEvent?): Boolean {
-                        val c = mapCenter
-                        if (c != null) moverActual.value(c.latitude, c.longitude)
+                        mapCenter?.let { moverActual.value(it.latitude, it.longitude) }
                         return false
                     }
 
                     override fun onZoom(event: ZoomEvent?): Boolean {
-                        val c = mapCenter
-                        if (c != null) moverActual.value(c.latitude, c.longitude)
+                        mapCenter?.let { moverActual.value(it.latitude, it.longitude) }
                         return false
                     }
                 })
@@ -152,7 +164,9 @@ fun MapaEstaciones(
             val capa = overlay ?: return@AndroidView
             capa.origen = origen
             capa.estaciones = estaciones
+            capa.cargadores = cargadores
             capa.seleccionadaId = seleccionadaId
+
             // Red de seguridad: si algo vaciara la lista de overlays, la reponemos.
             if (!mv.overlays.contains(capa)) mv.overlays.add(capa)
 
@@ -171,7 +185,7 @@ fun MapaEstaciones(
         },
     )
 
-    // Centrado imperativo: GPS, selección de estación, botón "mi ubicación".
+    // Centrado imperativo: GPS, selección, botón "mi ubicación".
     LaunchedEffect(peticion?.id) {
         val p = peticion ?: return@LaunchedEffect
         val mv = mapView ?: return@LaunchedEffect
@@ -180,7 +194,7 @@ fun MapaEstaciones(
 }
 
 /**
- * Capa que dibuja el origen y las estaciones, y resuelve los toques.
+ * Capa que dibuja el origen y los resultados, y resuelve los toques.
  *
  * Cada fotograma recalcula las posiciones en píxeles, así que la agrupación
  * siempre corresponde al zoom y al encuadre actuales.
@@ -189,11 +203,21 @@ private class OverlayEstaciones : Overlay() {
 
     var origen: Origen? = null
     var estaciones: List<EstacionCercana> = emptyList()
+    var cargadores: List<CargadorCercano> = emptyList()
     var seleccionadaId: String? = null
 
     var alSeleccionar: (String) -> Unit = {}
     var alTocarMapa: (Double, Double) -> Unit = { _, _ -> }
     var alZoomGrupo: (GeoPoint) -> Unit = {}
+
+    /** Un marcador ya resuelto, sin importar de qué fuente venga. */
+    private class Punto(
+        val id: String,
+        val lat: Double,
+        val lng: Double,
+        val clase: Clase,
+        val texto: String,
+    )
 
     /** Zona tocable de lo último dibujado. Rectangular: píldoras, puntos y grupos. */
     private class Zona(
@@ -206,7 +230,7 @@ private class OverlayEstaciones : Overlay() {
         val lng: Double,
     )
 
-    private val zonas = ArrayList<Zona>(128)
+    private val zonas = ArrayList<Zona>(160)
 
     private val pincelBlanco = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -219,7 +243,6 @@ private class OverlayEstaciones : Overlay() {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
 
-    /** Reutilizado para no crear objetos por estación en cada fotograma. */
     private val punto = Point()
     private val trazo = Path()
 
@@ -227,26 +250,51 @@ private class OverlayEstaciones : Overlay() {
         if (shadow) return
 
         zonas.clear()
-
         val densidad = mapView.resources.displayMetrics.density
         val proyeccion = mapView.projection
 
-        // 1. Origen (azul): es la ubicación del chofer, no una estación.
+        // 1. Origen (azul): es la ubicación del chofer, no un resultado.
         origen?.let { o ->
             proyeccion.toPixels(GeoPoint(o.lat, o.lng), punto)
             dibujarPuntoOrigen(canvas, punto.x, punto.y, (12 * densidad).toInt())
         }
 
-        if (estaciones.isEmpty()) return
+        // 2. Resultados del modo actual. Solo una de las dos listas viene con
+        //    datos, pero se unifican para compartir agrupación y dibujo.
+        val puntos = ArrayList<Punto>(estaciones.size + cargadores.size)
+        for (e in estaciones) {
+            puntos.add(
+                Punto(
+                    id = e.estacion.id,
+                    lat = e.estacion.lat,
+                    lng = e.estacion.lng,
+                    clase = if (e.estacion.glp) Clase.GLP else Clase.GASOLINA,
+                    texto = Distancia.formatear(e.distanciaKm),
+                ),
+            )
+        }
+        for (c in cargadores) {
+            puntos.add(
+                Punto(
+                    id = c.cargador.id,
+                    lat = c.cargador.lat,
+                    lng = c.cargador.lng,
+                    clase = Clase.ELECTRICO,
+                    texto = Distancia.formatear(c.distanciaKm),
+                ),
+            )
+        }
 
-        val cantidad = estaciones.size
+        if (puntos.isEmpty()) {
+            mapView.invalidate()
+            return
+        }
+
+        val cantidad = puntos.size
         val xs = IntArray(cantidad)
         val ys = IntArray(cantidad)
         for (i in 0 until cantidad) {
-            proyeccion.toPixels(
-                GeoPoint(estaciones[i].estacion.lat, estaciones[i].estacion.lng),
-                punto,
-            )
+            proyeccion.toPixels(GeoPoint(puntos[i].lat, puntos[i].lng), punto)
             xs[i] = punto.x
             ys[i] = punto.y
         }
@@ -255,36 +303,33 @@ private class OverlayEstaciones : Overlay() {
         val radioPunto = (6 * densidad).toInt()
 
         if (cantidad <= UMBRAL_AGRUPAR) {
-            var indiceSeleccionada = -1
+            var indiceSeleccionado = -1
             for (i in 0 until cantidad) {
-                val e = estaciones[i]
-                if (e.estacion.id == seleccionadaId) {
-                    indiceSeleccionada = i
+                if (puntos[i].id == seleccionadaId) {
+                    indiceSeleccionado = i
                     continue
                 }
-                dibujarEstacion(canvas, e, xs[i], ys[i], altoPildora, radioPunto, densidad)
+                dibujarPunto(canvas, puntos[i], xs[i], ys[i], altoPildora, radioPunto, densidad)
             }
-            // La seleccionada se dibuja al final para que quede encima.
-            if (indiceSeleccionada >= 0) {
-                dibujarEstacion(
-                    canvas, estaciones[indiceSeleccionada],
-                    xs[indiceSeleccionada], ys[indiceSeleccionada],
+            // El seleccionado se dibuja al final para que quede encima.
+            if (indiceSeleccionado >= 0) {
+                dibujarPunto(
+                    canvas, puntos[indiceSeleccionado],
+                    xs[indiceSeleccionado], ys[indiceSeleccionado],
                     (26 * densidad).toInt(), radioPunto, densidad,
                 )
             }
             return
         }
 
-        // Muchas: agrupar por celdas de pantalla.
+        // Muchos: agrupar por celdas de pantalla.
         val celda = (CELDA_DP * densidad).toInt().coerceAtLeast(24)
         val grupos = Cluster.agrupar(xs, ys, celda)
 
         for (grupo in grupos) {
             if (grupo.size == 1) {
                 val i = grupo[0]
-                dibujarEstacion(
-                    canvas, estaciones[i], xs[i], ys[i], altoPildora, radioPunto, densidad,
-                )
+                dibujarPunto(canvas, puntos[i], xs[i], ys[i], altoPildora, radioPunto, densidad)
                 continue
             }
 
@@ -292,81 +337,88 @@ private class OverlayEstaciones : Overlay() {
             var lng = 0.0
             var sumaX = 0
             var sumaY = 0
-            var tieneGlp = false
+            // El grupo toma el color del tipo más "importante" que contenga.
+            var claseGrupo: Clase? = null
             for (i in grupo) {
-                lat += estaciones[i].estacion.lat
-                lng += estaciones[i].estacion.lng
+                lat += puntos[i].lat
+                lng += puntos[i].lng
                 sumaX += xs[i]
                 sumaY += ys[i]
-                if (estaciones[i].estacion.glp) tieneGlp = true
+                claseGrupo = when {
+                    claseGrupo == Clase.GLP || puntos[i].clase == Clase.GLP -> Clase.GLP
+                    claseGrupo == Clase.ELECTRICO || puntos[i].clase == Clase.ELECTRICO ->
+                        Clase.ELECTRICO
+                    else -> Clase.GASOLINA
+                }
             }
             val n = grupo.size
             val cx = sumaX / n
             val cy = sumaY / n
 
             val radioGrupo = (18 * densidad).toInt()
-            dibujarGrupo(canvas, cx, cy, radioGrupo, n.toString(), tieneGlp)
+            dibujarGrupo(canvas, cx, cy, radioGrupo, n.toString(), claseGrupo)
             val toque = radioGrupo + (8 * densidad).toInt()
             zonas.add(Zona(cx, cy, toque, toque, null, lat / n, lng / n))
         }
     }
 
-    /**
-     * Una estación. Con GLP va como píldora verde con la distancia; sin GLP,
-     * como punto gris chico sin texto (solo aparece en modo "Todas").
-     */
-    private fun dibujarEstacion(
+    /** Dibuja un resultado según su tipo. */
+    private fun dibujarPunto(
         canvas: Canvas,
-        e: EstacionCercana,
+        p: Punto,
         x: Int,
         y: Int,
         altoPx: Int,
         radioPuntoPx: Int,
         densidad: Float,
     ) {
-        val seleccionada = e.estacion.id == seleccionadaId
+        val seleccionado = p.id == seleccionadaId
 
-        if (!e.estacion.glp) {
+        if (p.clase == Clase.GASOLINA) {
             // Punto neutro: no compite con el verde y no tapa los nombres de calles.
-            val color = 0xFF64748B.toInt()
             canvas.drawCircle(x.toFloat(), y.toFloat(), radioPuntoPx.toFloat(), pincelBlanco)
-            pincelColor.color = color
+            pincelColor.color = if (seleccionado) AMBAR else GRIS
             canvas.drawCircle(x.toFloat(), y.toFloat(), radioPuntoPx * 0.72f, pincelColor)
 
             val lado = radioPuntoPx + (10 * densidad).toInt()
-            zonas.add(Zona(x, y, lado, lado, e.estacion.id, e.estacion.lat, e.estacion.lng))
+            zonas.add(Zona(x, y, lado, lado, p.id, p.lat, p.lng))
             return
         }
 
-        val color = if (seleccionada) AMBAR else VERDE
-        // Con unidad: "260 m" / "1.3 km". Un número pelado es ambiguo.
-        val (mw, mh) = dibujarPildoraGlp(canvas, x, y, color, Distancia.formatear(e.distanciaKm), altoPx)
+        val color = when {
+            seleccionado -> AMBAR
+            p.clase == Clase.GLP -> VERDE
+            else -> CELESTE
+        }
+        val (mw, mh) = dibujarPildora(canvas, x, y, color, p.texto, altoPx, p.clase)
 
         val margen = (8 * densidad).toInt()
-        zonas.add(Zona(x, y, mw + margen, mh + margen, e.estacion.id, e.estacion.lat, e.estacion.lng))
+        zonas.add(Zona(x, y, mw + margen, mh + margen, p.id, p.lat, p.lng))
     }
 
     /**
-     * Píldora verde: aro blanco, relleno verde, un gotón blanco y la distancia.
-     * Devuelve la mitad del ancho y del alto para el hit-test.
+     * Píldora con ícono y distancia. El ícono es un gotón para GLP y un rayo
+     * para eléctrico: la forma se distingue incluso sin mirar el color.
+     *
+     * @return la mitad del ancho y del alto para el hit-test.
      */
-    private fun dibujarPildoraGlp(
+    private fun dibujarPildora(
         canvas: Canvas,
         x: Int,
         y: Int,
         color: Int,
         texto: String,
         altoPx: Int,
+        clase: Clase,
     ): Pair<Int, Int> {
-        // Un poco más chico que antes: ahora el texto incluye la unidad.
         pincelTexto.textSize = altoPx * 0.54f
         pincelTexto.letterSpacing = 0.01f
         val anchoTexto = pincelTexto.measureText(texto)
 
-        val gota = altoPx * 0.46f
+        val icono = altoPx * 0.46f
         val separacion = altoPx * 0.16f
         val relleno = altoPx * 0.34f
-        val anchoTotal = anchoTexto + gota + separacion + relleno * 2
+        val anchoTotal = anchoTexto + icono + separacion + relleno * 2
 
         val medioAncho = anchoTotal / 2f
         val medioAlto = altoPx / 2f
@@ -388,13 +440,15 @@ private class OverlayEstaciones : Overlay() {
         pincelColor.color = color
         canvas.drawRoundRect(izq, arr, der, aba, radio, radio, pincelColor)
 
-        // Gotón blanco a la izquierda, para que se lea "combustible" de un vistazo.
-        val cxGota = izq + relleno + gota / 2f
-        dibujarGota(canvas, cxGota, y.toFloat(), gota / 2f)
+        val cxIcono = izq + relleno + icono / 2f
+        if (clase == Clase.GLP) {
+            dibujarGota(canvas, cxIcono, y.toFloat(), icono / 2f)
+        } else {
+            dibujarRayo(canvas, cxIcono, y.toFloat(), icono)
+        }
 
-        // Distancia a la derecha del gotón, centrada verticalmente.
         val desfase = (pincelTexto.descent() + pincelTexto.ascent()) / 2f
-        val cxTexto = cxGota + gota / 2f + separacion + anchoTexto / 2f
+        val cxTexto = cxIcono + icono / 2f + separacion + anchoTexto / 2f
         canvas.drawText(texto, cxTexto, y - desfase, pincelTexto)
 
         return medioAncho.toInt() to medioAlto.toInt()
@@ -412,9 +466,24 @@ private class OverlayEstaciones : Overlay() {
         canvas.drawPath(trazo, pincelColor)
     }
 
+    /** Rayo blanco, para los puntos de carga eléctricos. */
+    private fun dibujarRayo(canvas: Canvas, cx: Float, cy: Float, lado: Float) {
+        pincelColor.color = Color.WHITE
+        val r = lado / 2f
+        trazo.reset()
+        trazo.moveTo(cx + r * 0.25f, cy - r)
+        trazo.lineTo(cx - r * 0.55f, cy + r * 0.15f)
+        trazo.lineTo(cx - r * 0.05f, cy + r * 0.15f)
+        trazo.lineTo(cx - r * 0.25f, cy + r)
+        trazo.lineTo(cx + r * 0.55f, cy - r * 0.15f)
+        trazo.lineTo(cx + r * 0.05f, cy - r * 0.15f)
+        trazo.close()
+        canvas.drawPath(trazo, pincelColor)
+    }
+
     /**
-     * Grupo de estaciones: círculo neutro con el número. Si contiene al menos
-     * una con GLP, lleva un aro verde: el verde significa GLP y nada más.
+     * Grupo: círculo neutro con el número y un aro del color del tipo que
+     * contiene, para no perder de vista qué hay adentro.
      */
     private fun dibujarGrupo(
         canvas: Canvas,
@@ -422,19 +491,23 @@ private class OverlayEstaciones : Overlay() {
         y: Int,
         radioPx: Int,
         texto: String,
-        tieneGlp: Boolean,
+        clase: Clase?,
     ) {
         val cx = x.toFloat()
         val cy = y.toFloat()
         val r = radioPx.toFloat()
 
-        // Aro blanco siempre, para que se lea sobre cualquier tesela.
         canvas.drawCircle(cx, cy, r + r * 0.16f, pincelBlanco)
-        if (tieneGlp) {
-            pincelColor.color = VERDE
+        val aro = when (clase) {
+            Clase.GLP -> VERDE
+            Clase.ELECTRICO -> CELESTE
+            else -> null
+        }
+        if (aro != null) {
+            pincelColor.color = aro
             canvas.drawCircle(cx, cy, r * 1.08f, pincelColor)
         }
-        pincelColor.color = 0xFF475569.toInt()
+        pincelColor.color = NEUTRO
         canvas.drawCircle(cx, cy, r * 0.88f, pincelColor)
 
         pincelTexto.letterSpacing = 0f
@@ -476,11 +549,7 @@ private class OverlayEstaciones : Overlay() {
         val zona = mejor
         if (zona != null) {
             val id = zona.id
-            if (id != null) {
-                alSeleccionar(id)
-            } else {
-                alZoomGrupo(GeoPoint(zona.lat, zona.lng))
-            }
+            if (id != null) alSeleccionar(id) else alZoomGrupo(GeoPoint(zona.lat, zona.lng))
             return true
         }
 
@@ -490,8 +559,22 @@ private class OverlayEstaciones : Overlay() {
     }
 
     private companion object {
+        /** Verde: solo GLP. */
         const val VERDE = 0xFF0B6E4F.toInt()
+
+        /** Celeste: solo eléctrico. Distinto del azul de la ubicación. */
+        const val CELESTE = 0xFF0891B2.toInt()
+
+        /** Gris: estación de solo gasolina. */
+        const val GRIS = 0xFF64748B.toInt()
+
+        /** Fondo de los grupos. */
+        const val NEUTRO = 0xFF475569.toInt()
+
+        /** Seleccionado. */
         const val AMBAR = 0xFFF59E0B.toInt()
+
+        /** Ubicación del chofer. */
         const val AZUL = 0xFF1D4ED8.toInt()
     }
 }

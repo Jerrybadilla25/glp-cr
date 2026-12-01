@@ -365,7 +365,8 @@ private class OverlayEstaciones : Overlay() {
         }
 
         val color = if (seleccionada) AMBAR else VERDE
-        val (mw, mh) = dibujarPildoraGlp(canvas, x, y, color, Distancia.corto(e.distanciaKm), altoPx)
+        // Con unidad: "260 m" / "1.3 km". Un número pelado es ambiguo.
+        val (mw, mh) = dibujarPildoraGlp(canvas, x, y, color, Distancia.formatear(e.distanciaKm), altoPx)
 
         val margen = (8 * densidad).toInt()
         zonas.add(Zona(x, y, mw + margen, mh + margen, e.estacion.id, e.estacion.lat, e.estacion.lng))
@@ -383,8 +384,9 @@ private class OverlayEstaciones : Overlay() {
         texto: String,
         altoPx: Int,
     ): Pair<Int, Int> {
-        pincelTexto.textSize = altoPx * 0.62f
-        pincelTexto.letterSpacing = 0.02f
+        // Un poco más chico que antes: ahora el texto incluye la unidad.
+        pincelTexto.textSize = altoPx * 0.54f
+        pincelTexto.letterSpacing = 0.01f
         val anchoTexto = pincelTexto.measureText(texto)
 
         val gota = altoPx * 0.46f

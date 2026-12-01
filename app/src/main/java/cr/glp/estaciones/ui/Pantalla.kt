@@ -179,14 +179,15 @@ fun PantallaGlp(
             )
         }
 
-        // ── Chip: buscando desde un punto del mapa ──
+        // ── Aviso: buscando desde un punto del mapa ──
+        // Va abajo y a la izquierda a propósito. Arriba tapaba los pines
+        // cercanos y competía con la barra de estado del teléfono.
         if (estado.origen?.tipo == TipoOrigen.PUNTO_MAPA) {
-            ChipBuscandoDesdeAqui(
+            AvisoPuntoDeBusqueda(
                 alVolver = acciones.alVolverAUbicacion,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(top = 56.dp, start = 12.dp, end = 12.dp),
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = altoApilado + 14.dp),
             )
         }
 
@@ -865,25 +866,40 @@ private fun BotonNavegacion(
     }
 }
 
+/**
+ * Aviso discreto de que las distancias se miden desde un punto tocado en el
+ * mapa, no desde el carro. Va sobre el mapa pero abajo, fuera del centro.
+ */
 @Composable
-private fun ChipBuscandoDesdeAqui(alVolver: () -> Unit, modifier: Modifier = Modifier) {
+private fun AvisoPuntoDeBusqueda(alVolver: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.inverseSurface,
-        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 4.dp,
+        shadowElevation = 8.dp,
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 14.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "Buscando desde este punto",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.inverseOnSurface,
+            Icon(
+                Icons.Filled.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
             )
-            TextButton(onClick = alVolver) {
-                Text("Mi ubicación", color = MaterialTheme.colorScheme.inversePrimary)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "Buscando desde un punto",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = alVolver,
+                modifier = Modifier.heightIn(min = 44.dp),
+            ) {
+                Text("Mi ubicación", style = MaterialTheme.typography.labelMedium)
             }
         }
     }

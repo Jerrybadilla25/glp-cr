@@ -374,21 +374,14 @@ private class OverlayEstaciones : Overlay() {
     ) {
         val seleccionado = p.id == seleccionadaId
 
-        if (p.clase == Clase.GASOLINA) {
-            // Punto neutro: no compite con el verde y no tapa los nombres de calles.
-            canvas.drawCircle(x.toFloat(), y.toFloat(), radioPuntoPx.toFloat(), pincelBlanco)
-            pincelColor.color = if (seleccionado) AMBAR else GRIS
-            canvas.drawCircle(x.toFloat(), y.toFloat(), radioPuntoPx * 0.72f, pincelColor)
-
-            val lado = radioPuntoPx + (10 * densidad).toInt()
-            zonas.add(Zona(x, y, lado, lado, p.id, p.lat, p.lng))
-            return
-        }
-
+        // Todas llevan píldora con la distancia, incluso las de solo gasolina:
+        // en el modo "Gasolina" son el resultado principal y un punto sin texto
+        // obligaba a tocarlo para saber qué era.
         val color = when {
             seleccionado -> AMBAR
             p.clase == Clase.GLP -> VERDE
-            else -> CELESTE
+            p.clase == Clase.ELECTRICO -> CELESTE
+            else -> GRIS
         }
         val (mw, mh) = dibujarPildora(canvas, x, y, color, p.texto, altoPx, p.clase)
 
@@ -415,8 +408,11 @@ private class OverlayEstaciones : Overlay() {
         pincelTexto.letterSpacing = 0.01f
         val anchoTexto = pincelTexto.measureText(texto)
 
-        val icono = altoPx * 0.46f
-        val separacion = altoPx * 0.16f
+        // El gotón (GLP) y el rayo (eléctrico) son marcas de tipo. Gasolina va
+        // sin ícono: el texto alcanza y la píldora queda más angosta.
+        val conIcono = clase != Clase.GASOLINA
+        val icono = if (conIcono) altoPx * 0.46f else 0f
+        val separacion = if (conIcono) altoPx * 0.16f else 0f
         val relleno = altoPx * 0.34f
         val anchoTotal = anchoTexto + icono + separacion + relleno * 2
 
@@ -440,16 +436,20 @@ private class OverlayEstaciones : Overlay() {
         pincelColor.color = color
         canvas.drawRoundRect(izq, arr, der, aba, radio, radio, pincelColor)
 
-        val cxIcono = izq + relleno + icono / 2f
-        if (clase == Clase.GLP) {
-            dibujarGota(canvas, cxIcono, y.toFloat(), icono / 2f)
-        } else {
-            dibujarRayo(canvas, cxIcono, y.toFloat(), icono)
-        }
-
         val desfase = (pincelTexto.descent() + pincelTexto.ascent()) / 2f
-        val cxTexto = cxIcono + icono / 2f + separacion + anchoTexto / 2f
-        canvas.drawText(texto, cxTexto, y - desfase, pincelTexto)
+
+        if (conIcono) {
+            val cxIcono = izq + relleno + icono / 2f
+            if (clase == Clase.GLP) {
+                dibujarGota(canvas, cxIcono, y.toFloat(), icono / 2f)
+            } else {
+                dibujarRayo(canvas, cxIcono, y.toFloat(), icono)
+            }
+            val cxTexto = cxIcono + icono / 2f + separacion + anchoTexto / 2f
+            canvas.drawText(texto, cxTexto, y - desfase, pincelTexto)
+        } else {
+            canvas.drawText(texto, x.toFloat(), y - desfase, pincelTexto)
+        }
 
         return medioAncho.toInt() to medioAlto.toInt()
     }
@@ -565,8 +565,8 @@ private class OverlayEstaciones : Overlay() {
         /** Celeste: solo eléctrico. Distinto del azul de la ubicación. */
         const val CELESTE = 0xFF0891B2.toInt()
 
-        /** Gris: estación de solo gasolina. */
-        const val GRIS = 0xFF64748B.toInt()
+        /** Gris de las estaciones de solo gasolina (llevan la distancia encima). */
+        const val GRIS = 0xFF475569.toInt()
 
         /** Fondo de los grupos. */
         const val NEUTRO = 0xFF475569.toInt()

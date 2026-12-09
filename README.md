@@ -345,8 +345,22 @@ verifica que esas dos parejas sigan ahí.
 está *stubeado* en las pruebas unitarias de JVM: devolvería datos falsos y las
 pruebas pasarían sin probar nada.
 
-**Marcadores con etiqueta de dos líneas, no puntos de color.** Cada estación se
-dibuja como un recuadro con dos líneas de texto:
+**Marcadores con etiqueta, no puntos de color.** Cada resultado se dibuja como
+una píldora con un ícono y la distancia ("~1.3 km"):
+
+| Tipo | Marcador |
+|---|---|
+| Vende GLP | píldora verde con un gotón |
+| Solo gasolina | píldora gris, sin ícono |
+| Cargador eléctrico | píldora celeste con un rayo |
+
+Los grupos toman el aro del color del tipo que contienen.
+
+> Hubo una versión anterior que dibujaba las estaciones sin GLP como un punto
+> gris sin texto. Se cambió: en el modo "Gasolina" esos son el resultado
+> principal y había que tocarlos para saber qué eran.
+
+Texto viejo conservado abajo por si se necesita la explicación completa:
 
 ```
 ┌─────────────┐        ┌─────────────┐

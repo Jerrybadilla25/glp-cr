@@ -78,7 +78,7 @@
 <header>
   <img src="icono-512.png" alt="Icono de GLP CR">
   <h1>GLP CR</h1>
-  <p>Las gasolineras más cercanas de Costa Rica, ordenadas por distancia. Con GLP y también solo gasolina.</p>
+  <p>Gasolineras con GLP, estaciones de gasolina y puntos de carga eléctricos: los más cercanos de Costa Rica, ordenados por distancia.</p>
 </header>
 
 <main>
@@ -88,14 +88,15 @@
     Motivo: GitHub cachea el redirect de /releases/latest y durante un rato
     seguía mandando a la versión anterior. El enlace directo nunca falla.
 
-    AL PUBLICAR UNA VERSIÓN NUEVA hay que actualizar estas dos cosas:
-      1. el número en la URL de abajo (v1.0.3 -> v1.0.4)
+    AL PUBLICAR UNA VERSIÓN NUEVA hay que actualizar estas tres cosas:
+      1. el número en la URL de abajo (v1.3.0 -> v1.3.1)
       2. el texto del botón
+      3. la línea de "Versión ..." de abajo
   -->
-  <a class="boton" href="https://github.com/Jerrybadilla25/glp-cr/releases/download/v1.0.3/GLP-CR-1.0.3.apk">
-    Descargar GLP CR 1.0.3 (APK)
+  <a class="boton" href="https://github.com/Jerrybadilla25/glp-cr/releases/download/v1.3.0/GLP-CR-1.3.0.apk">
+    Descargar GLP CR 1.3.0 (APK)
   </a>
-  <p class="nota">Versión 1.0.3 · Android 7.0 o superior · Gratis · Sin publicidad · Sin registro</p>
+  <p class="nota">Versión 1.3.0 · Android 7.0 o superior · Gratis · Sin publicidad · Sin registro</p>
   <p class="nota" style="margin-top:6px">
     <a href="https://github.com/Jerrybadilla25/glp-cr/releases">Ver todas las versiones</a>
   </p>
@@ -115,7 +116,8 @@
     <h2>Qué hace</h2>
     <ul>
       <li>Toma tu ubicación y te muestra las estaciones más cercanas, ordenadas por distancia.</li>
-      <li>Filtro <strong>Solo GLP</strong> o <strong>Todas</strong>, con radios de 5, 10, 25, 50 y 100 km.</li>
+      <li>Tres modos: <strong>Solo GLP</strong>, <strong>Gasolina</strong> y <strong>Eléctrico</strong>, con radios de 5, 10, 25, 50 y 100 km.</li>
+      <li>Los cargadores eléctricos muestran el conector y la potencia (por ejemplo CCS 150 kW).</li>
       <li>Botones directos a <strong>Waze</strong> y <strong>Google Maps</strong> para arrancar la navegación.</li>
       <li>Tocás cualquier punto del mapa y busca desde ahí, para planear otra ruta.</li>
       <li>Funciona sin señal: los datos y el mapa ya visto quedan guardados en el teléfono.</li>
@@ -144,6 +146,10 @@
       Servicio de mapas: teselas de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
       (© colaboradores de OpenStreetMap).
     </p>
+    <p>
+      Cargadores eléctricos: <a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a>,
+      © Open Charge Map contributors, licencia CC BY 4.0.
+    </p>
   </section>
 
   <section>
@@ -157,7 +163,7 @@
 </main>
 
 <footer>
-  GLP CR · Datos: ARESEP · Mapas: © OpenStreetMap
+  GLP CR · Datos: ARESEP y Open Charge Map · Mapas: © OpenStreetMap
 </footer>
 
 </body>

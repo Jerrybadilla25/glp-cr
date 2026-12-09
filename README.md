@@ -389,11 +389,6 @@ tapa el 42% de abajo, y al abrir el detalle todavía más. Sin corregir eso, al
 tocar una estación el marcador quedaba escondido detrás de la hoja. Se corrige
 con `MapView.setMapCenterOffset` usando la altura real de la hoja.
 
-**Rotación con dos dedos.** La maneja `RotationGestureOverlay` de osmdroid. Se
-verificó que los marcadores giran junto con el mapa: al rotar 35°, el eje
-principal de la nube de píldoras se movió 36,18°, o sea que la proyección de
-osmdroid rota las coordenadas y la capa propia los sigue.
-
 **Agrupación de marcadores.** Con 25 km de radio desde San José entran 166
 estaciones. Sin agrupar, el mapa es una mancha de etiquetas encimadas. La lógica
 de agrupación es una función pura y tiene 10 pruebas.

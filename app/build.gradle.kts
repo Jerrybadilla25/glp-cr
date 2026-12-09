@@ -17,8 +17,8 @@ android {
         minSdk = 24
         // targetSdk 36 = Android 16. Google Play exige subir esto cada año.
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.2.0-experimento"
+        versionCode = 10
+        versionName = "1.2.1-experimento"
     }
 
     // Firma de release: solo si existe keystore.properties en la raíz del proyecto.

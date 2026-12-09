@@ -213,7 +213,6 @@ fun PantallaGlp(
             if (estacionSel != null) {
                 TarjetaDetalleEstacion(
                     cercana = estacionSel,
-                    fechaDatos = estado.generadoEl,
                     alCerrar = acciones.alCerrarDetalle,
                 )
             }
@@ -411,7 +410,6 @@ private fun ContenidoAsomado(estado: EstadoUi, acciones: Acciones) {
 
             is EstacionCercana -> TarjetaDestacadaEstacion(
                 cercana = cercano,
-                fechaDatos = estado.generadoEl,
                 alTocar = { acciones.alSeleccionar(cercano.estacion.id) },
             )
         }
@@ -422,7 +420,6 @@ private fun ContenidoAsomado(estado: EstadoUi, acciones: Acciones) {
 @Composable
 private fun TarjetaDestacadaEstacion(
     cercana: EstacionCercana,
-    fechaDatos: String?,
     alTocar: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -432,7 +429,9 @@ private fun TarjetaDestacadaEstacion(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = alTocar),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        // Sin fondo a propósito: la tarjeta se apoya en la hoja y deja ver el
+        // color de la superficie. El botón de Waze ya marca la acción principal.
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(Modifier.padding(14.dp)) {
@@ -485,8 +484,6 @@ private fun TarjetaDestacadaEstacion(
                 Text("Google Maps", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
 
-            Spacer(Modifier.height(6.dp))
-            LineaConfianza(fechaDatos)
         }
     }
 }
@@ -623,7 +620,6 @@ private fun ContenidoLista(estado: EstadoUi, acciones: Acciones) {
                     TarjetaEstacion(
                         cercana = cercana,
                         seleccionada = estado.seleccionadaId == cercana.estacion.id,
-                        fechaDatos = estado.generadoEl,
                         alSeleccionar = { acciones.alSeleccionar(cercana.estacion.id) },
                         alConfirmar = { acciones.alConfirmar(cercana.estacion.id) },
                     )
@@ -707,7 +703,6 @@ private fun SelectorRadio(estado: EstadoUi, acciones: Acciones) {
 private fun TarjetaEstacion(
     cercana: EstacionCercana,
     seleccionada: Boolean,
-    fechaDatos: String?,
     alSeleccionar: () -> Unit,
     alConfirmar: () -> Unit,
 ) {
@@ -736,7 +731,6 @@ private fun TarjetaEstacion(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    LineaConfianza(fechaDatos)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = estacion.ubicacionLegible,
@@ -929,24 +923,12 @@ private fun SlotConfirmar(alConfirmar: () -> Unit) {
     alConfirmar
 }
 
-/** "Dato de Aresep · actualizado 30 nov 2026" */
-@Composable
-private fun LineaConfianza(fechaDatos: String?) {
-    Text(
-        text = if (fechaDatos != null) "Dato de Aresep · actualizado $fechaDatos" else "Dato de Aresep",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
 
 // ── Detalle flotante ────────────────────────────────────────────────────────
 
 @Composable
 private fun TarjetaDetalleEstacion(
     cercana: EstacionCercana,
-    fechaDatos: String?,
     alCerrar: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -966,8 +948,6 @@ private fun TarjetaDetalleEstacion(
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(estacion.nombre, style = MaterialTheme.typography.titleLarge)
-                    Spacer(Modifier.height(2.dp))
-                    LineaConfianza(fechaDatos)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "${

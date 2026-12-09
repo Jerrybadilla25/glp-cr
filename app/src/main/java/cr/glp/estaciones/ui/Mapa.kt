@@ -29,7 +29,6 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
-import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
 import java.io.File
 import kotlin.math.abs
 
@@ -115,10 +114,9 @@ fun MapaEstaciones(
                 controller.setZoom(Config.ZOOM_INICIAL)
                 controller.setCenter(GeoPoint(Config.SAN_JOSE_LAT, Config.SAN_JOSE_LNG))
 
-                // Rotación con dos dedos, como en Waze. Va antes que la capa de
-                // marcadores para quedarse con el gesto multitáctil; el toque
-                // simple sigue llegando a la capa de abajo.
-                overlays.add(RotationGestureOverlay(this))
+                // Sin rotación: el mapa queda siempre con el norte arriba.
+                // Se probó el giro con dos dedos y a la hora de manejar el mapa
+                // torcido confunde más de lo que ayuda.
 
                 val capa = OverlayEstaciones().apply {
                     alSeleccionar = { id -> seleccionarActual.value(id) }
@@ -305,7 +303,7 @@ private class OverlayEstaciones : Overlay() {
             ys[i] = punto.y
         }
 
-        val altoPildora = (26 * densidad).toInt()
+        val altoPildora = (32 * densidad).toInt()
         val radioPunto = (6 * densidad).toInt()
 
         if (cantidad <= UMBRAL_AGRUPAR) {
@@ -322,7 +320,7 @@ private class OverlayEstaciones : Overlay() {
                 dibujarPunto(
                     canvas, puntos[indiceSeleccionado],
                     xs[indiceSeleccionado], ys[indiceSeleccionado],
-                    (30 * densidad).toInt(), radioPunto, densidad,
+                    (38 * densidad).toInt(), radioPunto, densidad,
                 )
             }
             return

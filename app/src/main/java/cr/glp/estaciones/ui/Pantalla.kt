@@ -47,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -203,31 +204,33 @@ fun PantallaGlp(
             }
         }
 
-        // ── Detalle + hoja inferior ──
+        // Al tocar un resultado, la hoja se colapsa: así se ve el detalle y se
+        // sigue viendo el mapa, en vez de apilar dos tarjetas.
+        LaunchedEffect(estado.seleccionadaId) {
+            if (estado.seleccionadaId != null && hoja != EstadoHoja.ASOMADA) {
+                hoja = EstadoHoja.ASOMADA
+                fraccion = FRACCION_ASOMADA
+            }
+        }
+
+        // ── Hoja inferior (contiene la lista o el detalle) ──
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .onSizeChanged { altoApilado = with(densidad) { it.height.toDp() } },
         ) {
-            if (estacionSel != null) {
-                TarjetaDetalleEstacion(
-                    cercana = estacionSel,
-                    alCerrar = acciones.alCerrarDetalle,
-                )
-            }
-            if (cargadorSel != null) {
-                TarjetaDetalleCargador(
-                    cercano = cargadorSel,
-                    alCerrar = acciones.alCerrarDetalle,
-                )
-            }
+            val haySeleccion = estacionSel != null || cargadorSel != null
+            val fraccionEfectiva =
+                if (haySeleccion && hoja == EstadoHoja.ASOMADA) FRACCION_DETALLE else fraccion
 
             HojaInferior(
                 estado = estado,
                 acciones = acciones,
                 estadoHoja = hoja,
-                altura = alturaMaxima * fraccion,
+                seleccionEstacion = estacionSel,
+                seleccionCargador = cargadorSel,
+                altura = alturaMaxima * fraccionEfectiva,
                 alArrastrar = { deltaPx ->
                     val altoPx = with(densidad) { alturaMaxima.toPx() }
                     if (altoPx > 0f) {
@@ -255,6 +258,11 @@ fun PantallaGlp(
 }
 
 private const val FRACCION_ASOMADA = 0.34f
+/**
+ * Alto de la hoja cuando se muestra un detalle. Necesita más que el estado
+ * asomado normal porque lleva conectores y los dos botones de navegación.
+ */
+private const val FRACCION_DETALLE = 0.40f
 private const val FRACCION_MEDIA = 0.58f
 private const val FRACCION_EXPANDIDA = 0.92f
 
@@ -313,6 +321,8 @@ private fun HojaInferior(
     estado: EstadoUi,
     acciones: Acciones,
     estadoHoja: EstadoHoja,
+    seleccionEstacion: EstacionCercana?,
+    seleccionCargador: CargadorCercano?,
     altura: Dp,
     alArrastrar: (Float) -> Unit,
     alSoltar: () -> Unit,
@@ -352,7 +362,21 @@ private fun HojaInferior(
             }
 
             if (estadoHoja == EstadoHoja.ASOMADA) {
-                ContenidoAsomado(estado, acciones)
+                // Una sola tarjeta a la vez: el detalle manda, y si no hay nada
+                // seleccionado se muestra lo más cercano.
+                when {
+                    seleccionCargador != null -> TarjetaDetalleCargador(
+                        cercano = seleccionCargador,
+                        alCerrar = acciones.alCerrarDetalle,
+                    )
+
+                    seleccionEstacion != null -> TarjetaDetalleEstacion(
+                        cercana = seleccionEstacion,
+                        alCerrar = acciones.alCerrarDetalle,
+                    )
+
+                    else -> ContenidoAsomado(estado, acciones)
+                }
             } else {
                 ContenidoLista(estado, acciones)
             }
@@ -904,7 +928,9 @@ private fun TarjetaCargador(
 
 /** Línea chica con la fuente del dato del cargador. */
 private fun listaFuenteCargador(c: Cargador): String {
-    val partes = mutableListOf("Dato de Open Charge Map")
+    // Sin el prefijo "Dato de Open Charge Map": la atribución ya se muestra
+    // sobre el mapa cuando está activo el modo eléctrico.
+    val partes = mutableListOf<String>()
     c.operador?.let { partes += it }
     Fechas.desdeIso(c.verificado)?.let { partes += "verificado $it" }
     return partes.joinToString(" · ")
@@ -1043,17 +1069,20 @@ private fun TarjetaDetalleCargador(cercano: CargadorCercano, alCerrar: () -> Uni
                 }
             }
 
-            if (c.conectores.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                for (conector in c.conectores.take(4)) {
-                    Text(
-                        text = "• ${conector.etiqueta} (x${conector.cantidad})",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
+            // Los conectores van en una sola línea: en el detalle asomado no hay
+            // alto para una lista y lo importante es qué conector y cuánta potencia.
+            if (c.resumenConectores.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = c.resumenConectores,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
 
             Row(verticalAlignment = Alignment.Top) {
                 Icon(
@@ -1064,8 +1093,7 @@ private fun TarjetaDetalleCargador(cercano: CargadorCercano, alCerrar: () -> Uni
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "El dato viene de colaboradores de Open Charge Map: " +
-                        "no confirma que el cargador esté libre ni funcionando hoy.",
+                    text = "Dato de Open Charge Map: no confirma que esté libre hoy.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
